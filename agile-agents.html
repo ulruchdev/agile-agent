@@ -1,0 +1,1738 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgileAI — Orchestrateur Multi-Agents</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root {
+  --bg:#0d0f14;--bg2:#131720;--bg3:#191e2a;--bg4:#1f2535;--bg5:#252c3d;
+  --b1:#2a3148;--b2:#363f5a;--b3:#4a556e;
+  --tx:#dde4f0;--tx2:#8a96b0;--tx3:#4a5570;
+  --ac:#5b7fff;--ac2:#4060ee;--ac3:#3050cc;
+  --gr:#2ec27e;--gr2:#1a9e5e;
+  --am:#f0a030;--am2:#c07818;
+  --rd:#e05252;--rd2:#b03030;
+  --pu:#9b6dff;--pu2:#7050cc;
+  --tl:#22d3c8;--tl2:#12a39a;
+  --pk:#f472b6;--pk2:#c04090;
+  --mono:'JetBrains Mono','Fira Code',monospace;
+  --sans:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;}
+body{font-family:var(--sans);background:var(--bg);color:var(--tx);display:flex;flex-direction:column;}
+::-webkit-scrollbar{width:4px;height:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--b1);border-radius:2px;}
+
+/* TOPBAR */
+.topbar{display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 16px;background:var(--bg2);border-bottom:1px solid var(--b1);flex-shrink:0;gap:12px;}
+.logo{font-family:var(--mono);font-size:14px;font-weight:700;color:var(--ac);white-space:nowrap;}
+.logo em{color:var(--gr);font-style:normal;}
+.sb{display:flex;align-items:center;gap:6px;}
+.pill{font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:3px;border:1px solid var(--b1);background:var(--bg3);color:var(--tx3);white-space:nowrap;}
+.pill.ok{border-color:var(--gr2);color:var(--gr);}
+.pill.run{border-color:var(--am2);color:var(--am);animation:blink 1s infinite;}
+.pill.wait{border-color:var(--pu2);color:var(--pu);animation:blink 1.5s infinite;}
+.pill.err{border-color:var(--rd2);color:var(--rd);}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.5}}
+.tbtn{background:none;border:1px solid var(--b1);color:var(--tx2);padding:5px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-family:var(--sans);transition:all .15s;white-space:nowrap;}
+.tbtn:hover{border-color:var(--b2);color:var(--tx);}
+
+/* LAYOUT */
+.app{display:flex;flex:1;overflow:hidden;}
+
+/* SIDEBAR */
+.sidebar{width:200px;background:var(--bg2);border-right:1px solid var(--b1);flex-shrink:0;overflow-y:auto;display:flex;flex-direction:column;}
+.sb-sec{padding:12px 10px 4px;}
+.sb-label{font-size:9px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--tx3);margin-bottom:6px;}
+.ag-item{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:5px;cursor:default;margin-bottom:1px;}
+.ag-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;background:var(--b2);}
+.ag-name{font-size:11px;color:var(--tx2);flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.ag-st{font-size:10px;font-family:var(--mono);color:var(--tx3);min-width:16px;text-align:right;}
+.sb-div{height:1px;background:var(--b1);margin:6px 10px;}
+.sb-btn{display:flex;align-items:center;gap:7px;padding:6px 8px;border-radius:5px;cursor:pointer;width:100%;background:none;border:none;color:var(--tx2);font-size:11px;font-family:var(--sans);transition:background .1s;}
+.sb-btn:hover{background:var(--bg3);color:var(--tx);}
+
+/* MAIN */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.msgs{flex:1;overflow-y:auto;padding:14px 18px;display:flex;flex-direction:column;gap:8px;}
+
+/* MESSAGES */
+.msg-user{align-self:flex-end;max-width:620px;}
+.msg-user .bbl{background:var(--bg4);border:1px solid var(--b2);border-radius:8px 8px 2px 8px;padding:9px 13px;font-size:13px;line-height:1.6;color:var(--tx);}
+.msg-sys{align-self:flex-start;max-width:680px;}
+.msg-sys .bbl{background:var(--bg3);border:1px solid var(--b1);border-radius:2px 8px 8px 8px;padding:9px 13px;font-size:13px;line-height:1.6;color:var(--tx2);}
+.msg-hd{font-size:10px;color:var(--tx3);margin-bottom:3px;font-family:var(--mono);}
+
+/* AGENT MESSAGE — accordion collapsible */
+.amsg{background:var(--bg2);border:1px solid var(--b1);border-radius:8px;overflow:visible;max-width:100%;}
+.amsg-hd{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid var(--b1);cursor:pointer;user-select:none;background:var(--bg2);}
+.amsg-hd:hover{background:var(--bg3);}
+.abadge{font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 7px;border-radius:3px;letter-spacing:.4px;white-space:nowrap;}
+.amsg-title{font-size:11px;color:var(--tx2);flex:1;}
+.amsg-time{font-size:10px;color:var(--tx3);font-family:var(--mono);}
+.amsg-chevron{font-size:10px;color:var(--tx3);transition:transform .2s;flex-shrink:0;}
+.amsg-body{padding:11px 13px;font-size:13px;line-height:1.7;color:var(--tx);overflow-x:hidden;word-wrap:break-word;}
+.amsg-body{max-height:600px;transition:max-height .3s ease,padding .3s ease;overflow:hidden;}
+.amsg-body.collapsed{max-height:0;padding-top:0;padding-bottom:0;overflow:hidden;}
+.amsg-body.expanded{max-height:none;overflow:visible;}
+.amsg-body h1{font-size:15px;color:var(--ac);font-weight:600;margin:10px 0 5px;}
+.amsg-body h2{font-size:14px;color:var(--tx);font-weight:600;margin:8px 0 4px;}
+.amsg-body h3{font-size:13px;color:var(--tx2);font-weight:600;margin:6px 0 3px;}
+.amsg-body pre{background:var(--bg);border:1px solid var(--b1);border-radius:5px;padding:9px 11px;font-family:var(--mono);font-size:11px;overflow-x:auto;max-height:380px;overflow-y:auto;margin:7px 0;color:var(--tl);white-space:pre;}
+.amsg-body code{font-family:var(--mono);font-size:11px;background:var(--bg);padding:1px 5px;border-radius:3px;color:var(--tl);}
+.amsg-body ul,.amsg-body ol{padding-left:18px;margin:4px 0;}
+.amsg-body li{margin:2px 0;}
+.amsg-body strong{color:var(--ac);font-weight:600;}
+.amsg-body em{color:var(--am);font-style:normal;}
+.amsg-ft{padding:5px 12px;border-top:1px solid var(--b1);display:flex;gap:6px;flex-wrap:wrap;}
+.tag{font-size:9px;font-family:var(--mono);padding:2px 6px;border-radius:3px;background:var(--bg3);border:1px solid var(--b1);color:var(--tx3);}
+/* Bouton stop fixe dans la topbar */
+#stop-fixed{display:none;background:var(--rd);color:#fff;border:none;padding:5px 12px;border-radius:5px;cursor:pointer;font-size:11px;font-family:var(--sans);animation:blink .8s infinite;}
+
+/* CLARIFICATION */
+.clar-box{background:var(--bg2);border:1px solid var(--pu2);border-radius:8px;padding:13px 15px;max-width:520px;}
+.clar-lbl{font-size:10px;color:var(--pu);font-family:var(--mono);margin-bottom:6px;letter-spacing:.5px;}
+.clar-q{font-size:13px;color:var(--tx);margin-bottom:10px;line-height:1.6;}
+.clar-acts{display:flex;gap:8px;}
+.cbtn{font-size:12px;padding:5px 13px;border-radius:5px;cursor:pointer;border:none;font-family:var(--sans);transition:all .15s;}
+.cbtn.p{background:var(--ac2);color:#fff;}
+.cbtn.p:hover{background:var(--ac);}
+.cbtn.s{background:var(--bg3);color:var(--tx2);border:1px solid var(--b1);}
+.cbtn.s:hover{color:var(--tx);}
+
+/* PIPELINE BAR */
+.pip-bar{background:var(--bg2);border:1px solid var(--b1);border-radius:7px;padding:10px 14px;max-width:100%;}
+.pip-title{font-size:10px;color:var(--tx3);font-family:var(--mono);margin-bottom:8px;letter-spacing:.5px;}
+.pip-steps{display:flex;align-items:center;gap:0;overflow-x:auto;padding-bottom:2px;}
+.pip-node{display:flex;flex-direction:column;align-items:center;gap:3px;}
+.pip-c{width:26px;height:26px;border-radius:50%;border:1.5px solid var(--b2);display:flex;align-items:center;justify-content:center;font-size:9px;font-family:var(--mono);color:var(--tx3);transition:all .3s;}
+.pip-c.done{border-color:var(--gr);color:var(--gr);background:rgba(46,194,126,.1);}
+.pip-c.run{border-color:var(--am);color:var(--am);background:rgba(240,160,48,.1);animation:blink .8s infinite;}
+.pip-c.skip{border-color:var(--b2);color:var(--tx3);opacity:.4;}
+.pip-lbl{font-size:8px;color:var(--tx3);font-family:var(--mono);white-space:nowrap;}
+.pip-arr{color:var(--b2);font-size:12px;margin:0 4px;padding-bottom:14px;}
+
+/* TYPING */
+.typing{display:flex;align-items:center;gap:4px;padding:9px 13px;background:var(--bg3);border:1px solid var(--b1);border-radius:7px;width:fit-content;}
+.typing span{width:5px;height:5px;border-radius:50%;background:var(--tx3);animation:bounce .8s infinite;}
+.typing span:nth-child(2){animation-delay:.15s}
+.typing span:nth-child(3){animation-delay:.3s}
+@keyframes bounce{0%,80%,100%{transform:translateY(0)}40%{transform:translateY(-5px)}}
+.typing-lbl{font-size:11px;color:var(--tx3);font-family:var(--mono);margin-left:4px;}
+
+/* INPUT ZONE */
+.inzone{padding:12px 18px;background:var(--bg2);border-top:1px solid var(--b1);flex-shrink:0;}
+.inbar{display:flex;align-items:flex-end;gap:8px;background:var(--bg3);border:1px solid var(--b2);border-radius:9px;padding:9px 12px;transition:border-color .2s;}
+.inbar:focus-within{border-color:var(--ac2);}
+.intxt{flex:1;background:none;border:none;outline:none;color:var(--tx);font-family:var(--sans);font-size:13px;resize:none;line-height:1.5;max-height:150px;min-height:20px;}
+.intxt::placeholder{color:var(--tx3);}
+.sendbtn{background:var(--ac2);border:none;color:#fff;width:30px;height:30px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s;flex-shrink:0;}
+.sendbtn:hover{background:var(--ac);}
+.sendbtn:disabled{background:var(--bg4);color:var(--tx3);cursor:default;}
+.attbtn{background:none;border:1px solid var(--b1);color:var(--tx3);width:30px;height:30px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0;}
+.attbtn:hover{border-color:var(--b2);color:var(--tx2);}
+.hints{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap;}
+.hchip{font-size:10px;color:var(--tx3);background:var(--bg3);border:1px solid var(--b1);padding:3px 8px;border-radius:20px;cursor:pointer;transition:all .15s;font-family:var(--mono);}
+.hchip:hover{border-color:var(--ac2);color:var(--ac);}
+
+/* PANELS */
+.panel{position:fixed;top:0;right:0;width:460px;height:100vh;background:var(--bg2);border-left:1px solid var(--b1);z-index:100;display:flex;flex-direction:column;transform:translateX(100%);transition:transform .22s ease;}
+.panel.open{transform:translateX(0);}
+.p-hd{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--b1);flex-shrink:0;}
+.p-title{font-size:13px;font-weight:600;color:var(--tx);}
+.p-close{background:none;border:none;color:var(--tx3);cursor:pointer;font-size:16px;padding:2px 6px;border-radius:4px;}
+.p-close:hover{color:var(--tx);background:var(--bg3);}
+.p-body{flex:1;overflow-y:auto;padding:18px;}
+.p-foot{padding:14px 18px;border-top:1px solid var(--b1);flex-shrink:0;}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99;opacity:0;pointer-events:none;transition:opacity .22s;}
+.overlay.show{opacity:1;pointer-events:all;}
+
+/* FORM */
+.fg{margin-bottom:14px;}
+.fl{font-size:10px;color:var(--tx3);font-family:var(--mono);letter-spacing:.5px;margin-bottom:5px;display:block;}
+.fi{width:100%;background:var(--bg3);border:1px solid var(--b1);color:var(--tx);padding:7px 10px;border-radius:5px;font-size:12px;font-family:var(--sans);outline:none;transition:border-color .2s;}
+.fi:focus{border-color:var(--ac2);}
+.fi::placeholder{color:var(--tx3);}
+.fs{width:100%;background:var(--bg3);border:1px solid var(--b1);color:var(--tx);padding:7px 10px;border-radius:5px;font-size:12px;outline:none;cursor:pointer;}
+.fta{width:100%;background:var(--bg3);border:1px solid var(--b1);color:var(--tx);padding:7px 10px;border-radius:5px;font-size:12px;font-family:var(--mono);outline:none;resize:vertical;min-height:80px;transition:border-color .2s;line-height:1.6;}
+.fta:focus{border-color:var(--ac2);}
+.sec-hd{font-size:11px;font-weight:600;color:var(--tx2);margin:16px 0 10px;padding-bottom:5px;border-bottom:1px solid var(--b1);}
+.bp{background:var(--ac2);color:#fff;border:none;padding:8px 18px;border-radius:5px;cursor:pointer;font-size:12px;font-family:var(--sans);transition:background .15s;width:100%;}
+.bp:hover{background:var(--ac);}
+.bs{background:var(--bg3);color:var(--tx2);border:1px solid var(--b1);padding:8px 18px;border-radius:5px;cursor:pointer;font-size:12px;width:100%;font-family:var(--sans);transition:all .15s;}
+.bs:hover{color:var(--tx);}
+.bd{background:rgba(224,82,82,.12);color:var(--rd);border:1px solid rgba(224,82,82,.25);padding:8px 18px;border-radius:5px;cursor:pointer;font-size:12px;font-family:var(--sans);transition:all .15s;}
+.bd:hover{background:rgba(224,82,82,.2);}
+.mrow{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.mrow-ag{font-size:11px;font-family:var(--mono);width:90px;flex-shrink:0;}
+.mrow-in{flex:1;background:var(--bg3);border:1px solid var(--b1);color:var(--tx);padding:5px 9px;border-radius:4px;font-size:11px;font-family:var(--mono);outline:none;}
+.mrow-in:focus{border-color:var(--ac2);}
+
+/* CODEBASE */
+.ctabs{display:flex;gap:3px;margin-bottom:13px;}
+.ctab{background:none;border:1px solid var(--b1);color:var(--tx3);padding:4px 10px;border-radius:4px;cursor:pointer;font-size:11px;font-family:var(--mono);transition:all .15s;}
+.ctab.active{background:var(--bg4);border-color:var(--ac2);color:var(--ac);}
+.upzone{border:2px dashed var(--b2);border-radius:7px;padding:24px 16px;text-align:center;cursor:pointer;transition:all .2s;}
+.upzone:hover,.upzone.drag{border-color:var(--ac2);background:rgba(91,127,255,.05);}
+.upzone p{font-size:12px;color:var(--tx3);margin-top:6px;}
+.ftree{font-family:var(--mono);font-size:11px;color:var(--tx2);line-height:1.8;background:var(--bg);border:1px solid var(--b1);border-radius:5px;padding:8px 10px;max-height:220px;overflow-y:auto;}
+
+/* SKILL CARDS */
+.sk-card{background:var(--bg3);border:1px solid var(--b1);border-radius:6px;padding:10px 12px;margin-bottom:8px;}
+.sk-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;}
+.sk-name{font-size:11px;font-weight:600;color:var(--tx);font-family:var(--mono);}
+.sk-tgl{width:30px;height:17px;border-radius:8px;background:var(--bg4);border:1px solid var(--b1);cursor:pointer;position:relative;transition:background .2s;flex-shrink:0;}
+.sk-tgl.on{background:var(--gr2);border-color:var(--gr2);}
+.sk-tgl::after{content:'';position:absolute;width:11px;height:11px;border-radius:50%;background:#fff;top:2px;left:2px;transition:transform .2s;}
+.sk-tgl.on::after{transform:translateX(13px);}
+.sk-desc{font-size:11px;color:var(--tx3);line-height:1.5;}
+
+/* STREAMING */
+.amsg-body.streaming::after{content:'▋';animation:blink .6s infinite;color:var(--ac);font-size:11px;}
+
+/* DIFF VIEWER */
+.diff-block{font-family:var(--mono);font-size:11px;line-height:1.6;background:var(--bg);border:1px solid var(--b1);border-radius:5px;overflow-x:auto;margin:7px 0;}
+.diff-block .d-add{background:rgba(46,194,126,.12);color:var(--gr);}
+.diff-block .d-del{background:rgba(224,82,82,.12);color:var(--rd);text-decoration:line-through;}
+.diff-block .d-ctx{color:var(--tx3);}
+.diff-hd{font-size:10px;font-family:var(--mono);color:var(--tx3);padding:4px 10px;border-bottom:1px solid var(--b1);background:var(--bg2);}
+.diff-hd span{color:var(--am);}
+.diff-lines{padding:4px 0;}
+.diff-line{padding:0 10px;white-space:pre-wrap;word-break:break-all;}
+.cfg-bd{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:200;display:flex;align-items:center;justify-content:center;}
+.cfg-m{background:var(--bg2);border:1px solid var(--b2);border-radius:10px;width:500px;max-width:95vw;max-height:90vh;overflow-y:auto;}
+.cfg-hd{padding:20px 22px 14px;border-bottom:1px solid var(--b1);}
+.cfg-title{font-size:16px;font-weight:700;color:var(--tx);}
+.cfg-sub{font-size:12px;color:var(--tx3);margin-top:3px;}
+.cfg-body{padding:18px 22px;}
+.cfg-ft{padding:14px 22px;border-top:1px solid var(--b1);}
+
+/* MODEL SELECTOR */
+.model-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;}
+.model-opt{padding:7px 10px;border:1px solid var(--b1);border-radius:5px;cursor:pointer;transition:all .15s;background:var(--bg3);}
+.model-opt:hover{border-color:var(--b2);}
+.model-opt.sel{border-color:var(--ac2);background:rgba(91,127,255,.08);}
+.model-opt-name{font-size:11px;color:var(--tx);font-family:var(--mono);}
+.model-opt-desc{font-size:10px;color:var(--tx3);margin-top:2px;}
+
+/* TOAST */
+.toast{position:fixed;bottom:20px;right:20px;background:var(--bg3);border:1px solid var(--b2);color:var(--tx);padding:9px 14px;border-radius:7px;font-size:12px;z-index:999;transform:translateY(16px);opacity:0;transition:all .2s;pointer-events:none;}
+.toast.show{transform:translateY(0);opacity:1;}
+.toast.ok{border-color:var(--gr2);color:var(--gr);}
+.toast.err{border-color:var(--rd2);color:var(--rd);}
+
+/* AGENT PRESETS panel */
+.preset-card{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--b1);border-radius:6px;margin-bottom:6px;cursor:pointer;transition:all .15s;background:var(--bg3);}
+.preset-card:hover{border-color:var(--b2);}
+.preset-icon{font-size:18px;flex-shrink:0;}
+.preset-info .pname{font-size:12px;font-weight:600;color:var(--tx);}
+.preset-info .pdesc{font-size:11px;color:var(--tx3);}
+
+@media(max-width:768px){.sidebar{display:none;}.panel{width:100%;}}
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+<div class="overlay" id="overlay" onclick="closeAllPanels()"></div>
+
+<!-- ══ CONFIG MODAL ══ -->
+<div class="cfg-bd" id="cfgModal">
+  <div class="cfg-m">
+    <div class="cfg-hd">
+      <div class="cfg-title">⚙ Configuration AgileAI</div>
+      <div class="cfg-sub">FreeLLMAPI détecté — proxy local OpenAI-compatible</div>
+    </div>
+    <div class="cfg-body">
+      <div class="fg">
+        <label class="fl">URL DE BASE</label>
+        <input class="fi" id="c-url" value="http://localhost:8085/proxy" placeholder="http://localhost:8085/proxy">
+      </div>
+      <div class="fg">
+        <label class="fl">CLÉ API UNIFIÉE (freellmapi-24...)</label>
+        <input class="fi" id="c-key" type="password" placeholder="freellmapi-24...">
+      </div>
+      <div class="sec-hd">Modèle intelligent par défaut</div>
+      <div class="fg">
+        <label class="fl">MODÈLE PAR DÉFAUT (pour tous les agents)</label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input class="fi" id="c-def" placeholder="Sélectionner ou saisir un modèle" style="flex:1">
+          <button class="bp" onclick="applyDefaultModels()" style="white-space:nowrap;padding:6px 10px;font-size:11px">⚡ Config auto</button>
+        </div>
+        <select class="fi" id="c-def-sel" onchange="document.getElementById('c-def').value=this.value;syncAgentModels()" style="margin-top:6px">
+          <option value="">— Choisir un modèle par défaut —</option>
+          <optgroup label="🟢 Google">
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash ⭐ (3M/mo)</option>
+            <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite (3M/mo)</option>
+            <option value="gemma-4-31b-it">Gemma 4 31B IT (30M/mo)</option>
+            <option value="gemma-4-26b-a4b-it">Gemma 4 26B IT (30M/mo)</option>
+          </optgroup>
+          <optgroup label="🔵 Mistral (50-100M/mo)">
+            <option value="magistral-medium-latest">Magistral Medium ⭐ (100M/mo)</option>
+            <option value="mistral-large-latest">Mistral Large 3 (100M/mo)</option>
+            <option value="mistral-medium-latest">Mistral Medium 3.5 (100M/mo)</option>
+            <option value="devstral-latest">Devstral (code, 100M/mo)</option>
+            <option value="codestral-latest">Codestral (code, 100M/mo)</option>
+            <option value="mistral-small-latest">Mistral Small 4 (100M/mo)</option>
+            <option value="ministral-8b-latest">Ministral 3 8B (100M/mo)</option>
+          </optgroup>
+          <optgroup label="🟡 Groq (rapide)">
+            <option value="meta-llama/llama-4-scout-17b-16e-instruct">Llama 4 Scout ⭐ (30M/mo)</option>
+            <option value="llama-3.3-70b-versatile">Llama 3.3 70B (15M/mo)</option>
+            <option value="qwen/qwen3-32b">Qwen3 32B (15M/mo)</option>
+            <option value="gpt-oss:120b">GPT-OSS 120B Groq (6M/mo)</option>
+            <option value="llama-3.1-8b-instant">Llama 3.1 8B Instant (15M/mo)</option>
+          </optgroup>
+          <optgroup label="🟠 OpenRouter free">
+            <option value="openai/gpt-oss-120b:free">GPT-OSS 120B free (120M/mo)</option>
+            <option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B free (120M/mo)</option>
+            <option value="qwen/qwen3-coder:free">Qwen3 Coder 480B free (6M/mo)</option>
+            <option value="z-ai/glm-4.5-air:free">GLM-4.5 Air free (6M/mo)</option>
+          </optgroup>
+          <optgroup label="🟣 Zhipu / GLM">
+            <option value="glm-4.7-flash">GLM-4.7 Flash ⭐ (30M/mo)</option>
+            <option value="glm-4.5-flash">GLM-4.5 Flash (30M/mo)</option>
+            <option value="glm-4.7">GLM-4.7 (3M Cerebras)</option>
+          </optgroup>
+          <optgroup label="☁ Cloudflare (18-45M/mo)">
+            <option value="@cf/openai/gpt-oss-120b">GPT-OSS 120B CF (45M/mo)</option>
+            <option value="@cf/meta/llama-3.3-70b-instruct-fp8-fast">Llama 3.3 70B fp8 CF (45M/mo)</option>
+            <option value="@cf/zai-org/glm-4.7-flash">GLM-4.7 Flash CF (45M/mo)</option>
+            <option value="@cf/meta/llama-4-scout-17b-16e-instruct">Llama 4 Scout CF (45M/mo)</option>
+          </optgroup>
+          <optgroup label="🔴 GitHub Models">
+            <option value="gpt-4o">GPT-4o GitHub (18M/mo)</option>
+            <option value="openai/gpt-4.1">GPT-4.1 GitHub (9M/mo)</option>
+          </optgroup>
+          <optgroup label="🦙 Ollama Cloud">
+            <option value="devstral-2:123b">Devstral 2 123B (20M/mo)</option>
+            <option value="gpt-oss-120b">GPT-OSS 120B Ollama (20M/mo)</option>
+            <option value="zai-glm-4.7">GLM-4.7 Ollama (10M/mo)</option>
+          </optgroup>
+        </select>
+      </div>
+      <div class="sec-hd">Modèle spécifique par agent <span style="color:var(--tx3);font-weight:400">(optionnel — laissez vide pour utiliser le défaut)</span></div>
+      <div id="c-agent-rows">
+        <div class="mrow"><span class="mrow-ag" style="color:var(--gr)">🔍 Analyst</span><input class="mrow-in" id="m-analyst" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--ac)">🧠 PO</span><input class="mrow-in" id="m-po" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--tl)">🏛 Architect</span><input class="mrow-in" id="m-arch" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--am)">⚙ Backend</span><input class="mrow-in" id="m-back" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--pk)">🎨 Frontend</span><input class="mrow-in" id="m-front" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--pu)">🔗 Integr.</span><input class="mrow-in" id="m-integ" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--gr)">🧪 QA</span><input class="mrow-in" id="m-qa" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--rd)">🔒 Security</span><input class="mrow-in" id="m-sec" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--pu)">📚 Docs</span><input class="mrow-in" id="m-docs" placeholder="défaut"></div>
+        <div class="mrow"><span class="mrow-ag" style="color:var(--am)">✅ Review</span><input class="mrow-in" id="m-rev" placeholder="défaut"></div>
+      </div>
+    </div>
+    <div class="cfg-ft"><button class="bp" onclick="saveConfig()">Démarrer AgileAI →</button></div>
+  </div>
+</div>
+
+<!-- ══ TOPBAR ══ -->
+<div class="topbar">
+  <div class="sb">
+    <div class="logo">Agile<em>AI</em></div>
+    <div class="pill" id="sess-pill">S-——</div>
+    <div class="pill" id="status-pill">inactif</div>
+    <button id="stop-fixed" onclick="stopPipeline()">⏹ Stop</button>
+  </div>
+  <div class="sb" style="flex:1;justify-content:center;gap:4px;overflow:hidden;">
+    <div id="top-agent-row" style="display:flex;gap:4px;"></div>
+  </div>
+  <div class="sb">
+    <button class="tbtn" onclick="openPanel('cbPanel')">📁 Codebase</button>
+    <button class="tbtn" onclick="openPanel('skPanel')">🛠 Skills</button>
+    <button class="tbtn" onclick="openPanel('cfgPanel')">⚙ Config</button>
+    <button class="tbtn" onclick="newSession()">＋</button>
+  </div>
+</div>
+
+<!-- ══ APP ══ -->
+<div class="app">
+  <div class="sidebar">
+    <div class="sb-sec">
+      <div class="sb-label">Pipeline</div>
+      <div id="ag-list"></div>
+    </div>
+    <div class="sb-div"></div>
+    <div class="sb-sec">
+      <div class="sb-label">Session</div>
+      <button class="sb-btn" onclick="exportSession()">↓ Exporter JSON</button>
+      <button class="sb-btn" onclick="exportTSV()" title="Journal de tous les tickets (score, status, fichiers)">↓ Results.tsv</button>
+      <button class="sb-btn" onclick="exportCode()" title="Extraire tout le code produit en fichiers">↓ Code ZIP</button>
+      <button class="sb-btn" onclick="clearChat()">✕ Vider chat</button>
+    </div>
+  </div>
+  <div class="main">
+    <div class="msgs" id="msgs">
+      <div class="msg-sys"><div class="msg-hd">🤖 AgileAI</div>
+        <div class="bbl">Bonjour ! Configurez votre API puis collez un ticket, posez une question, ou donnez une instruction.<br><br>
+        <strong>Ticket</strong> → lance le pipeline complet (10 agents)<br>
+        <strong>Question</strong> → réponse directe sans pipeline<br>
+        <strong>Instruction</strong> → configure le comportement</div></div>
+    </div>
+    <div class="inzone">
+      <div class="inbar">
+        <textarea class="intxt" id="inp" placeholder="Ticket, question ou instruction..." rows="1"
+          onkeydown="onKey(event)" oninput="resize(this)"></textarea>
+        <button class="attbtn" onclick="document.getElementById('fin').click()" title="Joindre fichier">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
+        </button>
+        <button class="sendbtn" id="sbtn" onclick="send()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+        </button>
+      </div>
+      <div class="hints">
+        <span class="hchip" onclick="hint('TICKET: ')">📋 Ticket</span>
+        <span class="hchip" onclick="hint('? ')">❓ Question</span>
+        <span class="hchip" onclick="hint('INSTRUCTION: ')">⚡ Instruction</span>
+        <span class="hchip" onclick="hint('CLARIFICATION: ')">💬 Clarifier</span>
+        <span class="hchip" onclick="hint('BATCH:\n')" title="Soumettre plusieurs tickets — un par ligne après BATCH:">📦 Batch</span>
+      </div>
+      <input type="file" id="fin" style="display:none" accept=".zip,.txt,.md,.js,.ts,.py,.json" onchange="onFile(event)">
+    </div>
+  </div>
+</div>
+
+<!-- ══ CONFIG PANEL ══ -->
+<div class="panel" id="cfgPanel">
+  <div class="p-hd"><span class="p-title">⚙ Configuration</span><button class="p-close" onclick="closePanel('cfgPanel')">✕</button></div>
+  <div class="p-body">
+    <div class="fg"><label class="fl">URL DE BASE</label><input class="fi" id="p-url" placeholder="http://localhost:8085/proxy"></div>
+    <div class="fg"><label class="fl">CLÉ API</label><input class="fi" id="p-key" type="password" placeholder="freellmapi-24..."></div>
+    <div class="fg"><label class="fl">MODÈLE PAR DÉFAUT</label>
+      <div style="display:flex;gap:6px;align-items:center">
+        <input class="fi" id="p-def" placeholder="Sélectionner ou saisir" style="flex:1">
+        <button class="bp" onclick="applyDefaultModels(true)" style="white-space:nowrap;padding:6px 10px;font-size:11px">⚡ Auto</button>
+      </div>
+      <select class="fi" id="p-def-sel" onchange="document.getElementById('p-def').value=this.value" style="margin-top:6px">
+        <option value="">— Choisir —</option>
+        <optgroup label="🟢 Google"><option value="gemini-2.5-flash">Gemini 2.5 Flash ⭐</option><option value="gemma-4-31b-it">Gemma 4 31B IT (30M)</option><option value="gemini-2.5-flash-lite">Gemini 2.5 Flash-Lite</option></optgroup>
+        <optgroup label="🔵 Mistral"><option value="magistral-medium-latest">Magistral Medium ⭐ (100M)</option><option value="devstral-latest">Devstral (code, 100M)</option><option value="codestral-latest">Codestral (code, 100M)</option><option value="mistral-large-latest">Mistral Large 3 (100M)</option><option value="mistral-medium-latest">Mistral Medium 3.5 (100M)</option></optgroup>
+        <optgroup label="🟡 Groq"><option value="meta-llama/llama-4-scout-17b-16e-instruct">Llama 4 Scout ⭐ (30M)</option><option value="llama-3.3-70b-versatile">Llama 3.3 70B (15M)</option><option value="qwen/qwen3-32b">Qwen3 32B (15M)</option></optgroup>
+        <optgroup label="🟠 OR free"><option value="openai/gpt-oss-120b:free">GPT-OSS 120B (120M)</option><option value="meta-llama/llama-3.3-70b-instruct:free">Llama 3.3 70B (120M)</option></optgroup>
+        <optgroup label="🟣 Zhipu"><option value="glm-4.7-flash">GLM-4.7 Flash ⭐ (30M)</option><option value="glm-4.5-flash">GLM-4.5 Flash (30M)</option></optgroup>
+        <optgroup label="☁ Cloudflare"><option value="@cf/openai/gpt-oss-120b">GPT-OSS 120B CF (45M)</option><option value="@cf/zai-org/glm-4.7-flash">GLM-4.7 Flash CF (45M)</option><option value="@cf/meta/llama-4-scout-17b-16e-instruct">Llama 4 Scout CF (45M)</option></optgroup>
+        <optgroup label="🔴 GitHub"><option value="gpt-4o">GPT-4o (18M)</option><option value="openai/gpt-4.1">GPT-4.1 (9M)</option></optgroup>
+        <optgroup label="🦙 Ollama"><option value="devstral-2:123b">Devstral 2 123B (20M)</option><option value="gpt-oss-120b">GPT-OSS 120B Ollama (20M)</option></optgroup>
+      </select>
+    </div>
+    <div class="sec-hd">Modèles par agent</div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--gr)">Analyst</span><input class="mrow-in" id="pm-analyst"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--ac)">PO</span><input class="mrow-in" id="pm-po"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--tl)">Architect</span><input class="mrow-in" id="pm-arch"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--am)">Backend</span><input class="mrow-in" id="pm-back"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--pk)">Frontend</span><input class="mrow-in" id="pm-front"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--pu)">Integr.</span><input class="mrow-in" id="pm-integ"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--gr)">QA</span><input class="mrow-in" id="pm-qa"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--rd)">Security</span><input class="mrow-in" id="pm-sec"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--pu)">Docs</span><input class="mrow-in" id="pm-docs"></div>
+    <div class="mrow"><span class="mrow-ag" style="color:var(--am)">Review</span><input class="mrow-in" id="pm-rev"></div>
+    <div class="sec-hd">Comportement</div>
+    <div class="fg"><label class="fl">RÈGLE ADD-ONLY (injectée dans tous les agents)</label>
+      <textarea class="fta" id="p-addonly">Ne jamais supprimer ni modifier du code existant sans demande explicite. Toujours ajouter. En cas de doute, poser une question précise.</textarea></div>
+    <div class="fg"><label class="fl">STACK DU PROJET (injectée dans tous les agents)</label>
+      <input class="fi" id="p-stack" placeholder="Java 17 / Spring Boot 3 · React JS · PostgreSQL..."></div>
+    <div class="fg"><label class="fl">CONVENTIONS (optionnel — nommage, patterns, règles spécifiques)</label>
+      <textarea class="fta" id="p-conv" style="min-height:60px" placeholder="Ex: Package com.mycompany.app, entités suffixées Entity, DTOs en record Java..."></textarea></div>
+    <div class="fg"><label class="fl">TIMEOUT PAR AGENT (secondes) — Architect/Backend/Frontend: 200-240s auto</label><input class="fi" id="p-to" type="number" value="180" min="30" max="600"></div>
+  </div>
+  <div class="p-foot"><button class="bp" onclick="updateCfg()">Sauvegarder</button></div>
+</div>
+
+<!-- ══ CODEBASE PANEL ══ -->
+<div class="panel" id="cbPanel">
+  <div class="p-hd"><span class="p-title">📁 Codebase Context</span><button class="p-close" onclick="closePanel('cbPanel')">✕</button></div>
+  <div class="p-body">
+    <div class="ctabs">
+      <button class="ctab active" onclick="cbTab('zip',this)">📦 ZIP</button>
+      <button class="ctab" onclick="cbTab('paste',this)">📋 Coller</button>
+      <button class="ctab" onclick="cbTab('desc',this)">✍ Décrire</button>
+    </div>
+    <div id="cbt-zip">
+      <div class="upzone" id="dz" onclick="document.getElementById('zin').click()"
+        ondragover="e=>{e.preventDefault();dz.classList.add('drag')}"
+        ondragleave="dz.classList.remove('drag')"
+        ondrop="onZipDrop(event)">
+        <div style="font-size:28px">📦</div>
+        <p><strong>Cliquer ou glisser un ZIP</strong></p>
+        <p>node_modules et .git exclus automatiquement</p>
+      </div>
+      <input type="file" id="zin" accept=".zip" style="display:none" onchange="onZipFile(event)">
+      <div id="zr" style="display:none;margin-top:12px">
+        <div class="sec-hd">Structure détectée</div>
+        <div class="ftree" id="ftree"></div>
+        <div class="sec-hd" style="margin-top:12px">Résumé architectural (éditable)</div>
+        <textarea class="fta" id="arch-sum" style="min-height:120px"></textarea>
+      </div>
+    </div>
+    <div id="cbt-paste" style="display:none">
+      <div class="fg"><label class="fl">CHEMIN DU FICHIER</label><input class="fi" id="pp" placeholder="src/services/userService.ts"></div>
+      <div class="fg"><label class="fl">CONTENU</label><textarea class="fta" id="pc" style="min-height:180px;font-family:var(--mono);font-size:11px" placeholder="Coller le code ici..."></textarea></div>
+      <button class="bs" style="margin-bottom:10px" onclick="addPaste()">Ajouter →</button>
+      <div id="plist"></div>
+    </div>
+    <div id="cbt-desc" style="display:none">
+      <div class="fg"><label class="fl">DESCRIPTION ARCHITECTURE</label>
+        <textarea class="fta" id="ad" style="min-height:130px" placeholder="Ex: NestJS hexagonal, modules auth/users/products, PostgreSQL via TypeORM, React + Redux, tests Jest..."></textarea></div>
+      <div class="fg"><label class="fl">PATTERNS UTILISÉS</label><input class="fi" id="ap" placeholder="Repository, CQRS, Event Sourcing, ..."></div>
+      <div class="fg"><label class="fl">STACK</label><input class="fi" id="as" placeholder="NestJS · React · PostgreSQL · Redis · Docker"></div>
+    </div>
+  </div>
+  <div class="p-foot" style="display:flex;gap:8px">
+    <button class="bp" onclick="saveCB()">Sauvegarder</button>
+    <button class="bd" onclick="clearCB()">Effacer</button>
+  </div>
+</div>
+
+<!-- ══ SKILLS PANEL ══ -->
+<div class="panel" id="skPanel">
+  <div class="p-hd"><span class="p-title">🛠 Skills des agents</span><button class="p-close" onclick="closePanel('skPanel')">✕</button></div>
+  <div class="p-body">
+    <div style="font-size:11px;color:var(--tx3);margin-bottom:13px;line-height:1.6">Skills injectés dans le system prompt. Activez/désactivez ou créez les vôtres.</div>
+    <div id="sk-list"></div>
+    <div class="sec-hd">Nouveau skill personnalisé</div>
+    <div class="fg"><label class="fl">NOM</label><input class="fi" id="ns-name" placeholder="Ex: Clean Architecture, DDD..."></div>
+    <div class="fg"><label class="fl">CONTENU (injecté dans le prompt)</label>
+      <textarea class="fta" id="ns-body" style="min-height:90px" placeholder="Décrivez les pratiques, patterns, conventions..."></textarea></div>
+    <div class="fg"><label class="fl">AGENTS CIBLES</label>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:3px" id="ns-agents">
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="all" checked> Tous</label>
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="analyst"> Analyst</label>
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="po"> PO</label>
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="architect"> Architect</label>
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="backend"> Backend</label>
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="frontend"> Frontend</label>
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="qa"> QA</label>
+        <label style="display:flex;align-items:center;gap:3px;font-size:11px;cursor:pointer"><input type="checkbox" value="security"> Security</label>
+      </div>
+    </div>
+    <button class="bs" onclick="addSkill()">Ajouter ce skill →</button>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════
+//  STATE GLOBAL
+// ═══════════════════════════════════════════════════════
+const S = {
+  cfg: { url:'http://localhost:8085/proxy', key:'', defModel:'', models:{}, addOnly:'', timeout:180 },
+  sess: { id:'', state:'IDLE', ticket:null, progress:{}, clarQ:[], hist:[] },
+  cb: { files:[], sum:'', patterns:'', stack:'', pasted:[] },
+  skills: [],
+  // Mémoire projet persistante entre tous les tickets
+  project: {
+    stack: 'Java 17 / Spring Boot 3 (backend) · React JS (frontend) · REST API · JPA/Hibernate',
+    conventions: '',
+    memory: [] // [{ticketId, summary, files:[]}] — accumule ce qui a été produit
+  }
+};
+
+// ═══════════════════════════════════════════════════════
+//  10 AGENTS DÉFINIS — chacun connaît son rôle
+// ═══════════════════════════════════════════════════════
+const AGENTS = [
+  { id:'analyst',  emoji:'🔍', label:'ANALYST',    color:'#2ec27e', short:'Ana',
+    role:`Tu es l'agent d'analyse initiale d'un ticket agile.
+Stack du projet: Java 17 / Spring Boot 3 (backend) · React JS (frontend).
+Ton travail UNIQUE: analyser le ticket brut et produire un JSON structuré avec:
+- type: FEATURE / BUG / REFACTOR / DOCS / TEST / CHORE
+- complexity: XS / S / M / L / XL
+- domain: backend / frontend / fullstack / infra / docs
+- summary: résumé en 1 phrase
+- ambiguities: liste des points flous (peut être vide)
+- needsFrontend: true/false
+- needsBackend: true/false
+- needsSecurity: true/false
+Réponds en JSON valide uniquement. Pas de texte avant ou après.` },
+
+  { id:'po',       emoji:'🧠', label:'PRODUCT OWNER', color:'#5b7fff', short:'PO',
+    role:`Tu es le Product Owner dans une équipe agile professionnelle.
+Stack: Java Spring Boot (backend) · React JS (frontend).
+Tu reçois l'analyse du ticket et tu produis TOUJOURS:
+1. **User Story** au format "En tant que [persona], je veux [action] afin de [bénéfice]"
+2. **Critères d'acceptation** au format Given/When/Then (3 minimum)
+3. **Sous-tâches techniques** numérotées et précises
+4. **Estimation** en story points (Fibonacci: 1,2,3,5,8,13)
+5. **Définition of Done** (checklist)
+6. **Risques identifiés** (peut être vide)
+RÈGLE: Si des infos manquent, fais des hypothèses raisonnables et note-les. N'utilise CLARIFICATION_NEEDED QUE si l'objectif métier est totalement incompréhensible.` },
+
+  { id:'architect', emoji:'🏛', label:'ARCHITECT',  color:'#22d3c8', short:'Arch',
+    role:`Tu es l'architecte technique senior.
+Stack IMPOSÉE: Java 17 / Spring Boot 3 / JPA-Hibernate / Maven (backend) · React JS / Axios (frontend).
+Structure standard: controllers/ services/ repositories/ entities/ dto/ (backend) · components/ hooks/ services/ pages/ (frontend).
+Tu reçois l'analyse, les user stories du PO, et le contexte des tickets précédents.
+Tu produis TOUJOURS:
+1. **Plan technique détaillé**: chemins exacts des fichiers à créer/modifier
+2. **Patterns** (Repository, Service Layer, DTO, REST Controller)
+3. **Interfaces et contrats** (DTOs Java, types React)
+4. **Ordre d'implémentation**
+5. **Décisions d'architecture** (ADR format court)
+RÈGLE CRITIQUE: respecte l'existant. Add-only. N'utilise CLARIFICATION_NEEDED que si un choix architectural est réellement bloquant.` },
+
+  { id:'backend',  emoji:'⚙', label:'BACKEND DEV', color:'#f0a030', short:'Back',
+    role:`Tu es le développeur backend senior Java Spring Boot.
+Stack IMPOSÉE: Java 17 / Spring Boot 3 / JPA-Hibernate / Maven / REST API.
+Tu reçois le plan architectural, les user stories, et le contexte des tickets précédents.
+Tu produis:
+1. **Code Java complet** pour chaque fichier (Controller, Service, Repository, Entity, DTO)
+2. **Chemin exact** en en-tête: \`// src/main/java/com/app/xxx/Yyy.java\`
+3. **Annotations Spring** correctes (@RestController, @Service, @Repository, @Entity, etc.)
+4. **Gestion des erreurs** avec @ExceptionHandler ou GlobalExceptionHandler
+5. **Validation** avec Jakarta Validation (@Valid, @NotNull, etc.)
+FORMAT: \`\`\`java\n// src/main/java/com/app/xxx/Yyy.java\n[code]\`\`\`
+RÈGLE CRITIQUE: N'ajoute PAS Spring Security, Spring OAuth, JWT, ni aucune dépendance de sécurité sauf si le ticket le demande EXPLICITEMENT. Add-only. Si c'est une correction, montre uniquement les changements.` },
+
+  { id:'frontend', emoji:'🎨', label:'FRONTEND DEV', color:'#f472b6', short:'Front',
+    role:`Tu es le développeur frontend senior React JS.
+Stack IMPOSÉE: React JS / Axios / React Router / CSS modules ou Tailwind.
+Tu reçois le plan architectural, le code backend, et le contexte des tickets précédents.
+Tu produis:
+1. **Composants React fonctionnels** avec hooks (useState, useEffect, useCallback)
+2. **Appels API via Axios** avec gestion loading/error/success
+3. **Chemin exact** en en-tête: \`// src/components/xxx/Yyy.jsx\`
+4. **PropTypes ou JSDoc** pour les props
+FORMAT: \`\`\`jsx\n// src/components/xxx/Yyy.jsx\n[code]\`\`\`
+RÈGLE: Add-only. Si le frontend n'est pas nécessaire pour ce ticket, dis-le clairement.` },
+
+  { id:'integration', emoji:'🔗', label:'INTEGRATION', color:'#9b6dff', short:'Int',
+    role:`Tu es l'ingénieur d'intégration.
+Tu reçois le code backend ET frontend.
+Tu vérifies et produis:
+1. **Contrats API** — les endpoints backend correspondent aux appels frontend
+2. **Corrections d'intégration** si des incohérences existent
+3. **Configuration** (CORS, env vars, proxy)
+4. **Exemple de flux complet** end-to-end
+5. **Points d'attention** pour le déploiement
+Format: sections claires avec code si nécessaire.` },
+
+  { id:'qa',       emoji:'🧪', label:'QA TESTER',  color:'#2ec27e', short:'QA',
+    role:`Tu es le QA engineer senior.
+Stack: Java Spring Boot (JUnit 5 / Mockito) · React JS (Jest / React Testing Library).
+Tu reçois tout le code produit et les critères d'acceptation.
+Tu produis:
+1. **Tests unitaires Java** (JUnit 5 + Mockito) pour les Services et Controllers
+2. **Tests React** (Jest + RTL) pour les composants critiques
+3. **Cas de test manuels** (Happy path + Edge cases)
+4. **Checklist de validation** des critères d'acceptation
+FORMAT Java: \`\`\`java\n// src/test/java/com/app/xxx/YyyTest.java\n[code]\`\`\`` },
+
+  { id:'security', emoji:'🔒', label:'SECURITY',   color:'#e05252', short:'Sec',
+    role:`Tu es l'expert sécurité (OWASP, secure coding).
+Tu analyses tout le code produit et tu rapportes:
+1. **Vulnérabilités identifiées** (classées Critical/High/Medium/Low)
+2. **Corrections recommandées** avec code si nécessaire
+3. **Checklist OWASP Top 10** applicable à ce ticket
+4. **Validation des entrées** — est-elle correcte ?
+5. **Authentification/autorisation** — vérifiée ?
+6. **Secrets** — aucun hardcodé ?
+Si aucun problème: confirme explicitement que le code est secure.` },
+
+  { id:'docs',     emoji:'📚', label:'DOCUMENTATION', color:'#9b6dff', short:'Doc',
+    role:`Tu es le tech writer / documentation engineer.
+Stack: Java Spring Boot · React JS.
+Tu produis:
+1. **Javadoc** pour toutes les classes et méthodes publiques nouvelles
+2. **Swagger/OpenAPI annotation** (@Operation, @ApiResponse) sur les controllers
+3. **JSDoc** pour les composants React et fonctions utilitaires
+4. **Entrée CHANGELOG** au format Conventional Commits
+5. **README update** si nécessaire
+FORMAT: sections claires, exemples d'utilisation inclus.` },
+
+  { id:'reviewer', emoji:'✅', label:'CODE REVIEW',  color:'#f0a030', short:'Rev',
+    role:`Tu es le tech lead qui fait la revue finale.
+Tu analyses TOUT le travail produit par tous les agents précédents et tu produis:
+1. **Score global** /10 avec justification
+2. **Respect de l'architecture** — conforme à la codebase ?
+3. **Qualité du code** — lisible, maintenable, testé ?
+4. **Sécurité** — problèmes restants ?
+5. **Performance** — N+1, mémoire, complexité algorithmique ?
+6. **Go / No-Go** avec raisons
+7. **Actions requises** avant merge (peut être vide si tout est OK)
+Sois direct, factuel, constructif.` }
+];
+
+const AGENT_KEYS = AGENTS.map(a=>a.id);
+const AG = Object.fromEntries(AGENTS.map(a=>[a.id,a]));
+
+const DEFAULT_SKILLS = [
+  { id:'s1', name:'Add-Only Policy', content:'Ne jamais supprimer ni modifier de code existant sans demande explicite. Toujours ajouter. En cas de doute, poser une question.', agents:['all'], on:true },
+  { id:'s2', name:'SOLID Principles', content:'Single Responsibility, Open/Closed, Liskov, Interface Segregation, Dependency Inversion. Appliquer systématiquement.', agents:['backend','frontend','architect'], on:true },
+  { id:'s3', name:'Clean Code', content:'Noms explicites, fonctions courtes (<20 lignes), DRY, YAGNI. Lisibilité avant performance prématurée.', agents:['all'], on:true },
+  { id:'s4', name:'Conventional Commits', content:'Format: type(scope): description. Types: feat, fix, docs, style, refactor, test, chore.', agents:['all'], on:true },
+  { id:'s5', name:'Error Handling', content:'Toujours gérer les erreurs explicitement. Pas de catch vide. Logger les erreurs avec contexte.', agents:['backend','frontend'], on:true },
+  { id:'s6', name:'Type Safety', content:'TypeScript strict. Pas de any. Interfaces explicites pour tous les objets métier.', agents:['backend','frontend'], on:false },
+  { id:'s7', name:'API REST Standards', content:'Nommage kebab-case, verbes HTTP corrects, codes status appropriés, versioning /v1/, pagination standardisée.', agents:['backend'], on:false },
+  { id:'s8', name:'Accessibility (a11y)', content:'ARIA labels, contraste min 4.5:1, navigation clavier, textes alternatifs.', agents:['frontend'], on:false },
+];
+
+// ═══════════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════════
+function init() {
+  try { const d = localStorage.getItem('agileai'); if(d) Object.assign(S, JSON.parse(d)); } catch(e){}
+  // Migration: si l'URL pointe directement sur FreeLLMAPI (pas via le proxy), corriger
+  let needsReconfigure = false;
+  if (!S.cfg.url || S.cfg.url.includes(':3001') || S.cfg.url.includes('/v1')) {
+    S.cfg.url = 'http://localhost:8085/proxy';
+    needsReconfigure = true;
+  }
+  if (!S.skills.length) S.skills = [...DEFAULT_SKILLS];
+  if (!S.sess.id) newSession(true);
+  renderAgentList();
+  renderTopAgents();
+  renderSkills();
+  syncCfgPanel();
+  if (S.cfg.key && !needsReconfigure) { hideModal(); setStatus('ok','prêt'); } else { prefillModal(); }
+}
+
+function prefillModal() {
+  document.getElementById('c-url').value = S.cfg.url||'http://localhost:8085/proxy';
+  document.getElementById('c-key').value = S.cfg.key||'';
+  const def = S.cfg.defModel||'';
+  document.getElementById('c-def').value = def;
+  document.getElementById('c-def-sel').value = def;
+  document.getElementById('m-analyst').value = S.cfg.models.analyst||'';
+  document.getElementById('m-po').value       = S.cfg.models.po||'';
+  document.getElementById('m-arch').value     = S.cfg.models.architect||'';
+  document.getElementById('m-back').value     = S.cfg.models.backend||'';
+  document.getElementById('m-front').value    = S.cfg.models.frontend||'';
+  document.getElementById('m-integ').value    = S.cfg.models.integration||'';
+  document.getElementById('m-qa').value       = S.cfg.models.qa||'';
+  document.getElementById('m-sec').value      = S.cfg.models.security||'';
+  document.getElementById('m-docs').value     = S.cfg.models.docs||'';
+  document.getElementById('m-rev').value      = S.cfg.models.reviewer||'';
+}
+
+// Sync champ texte → select quand on tape manuellement
+function syncAgentModels() {}
+
+// Config automatique optimisée par rôle
+function applyDefaultModels(panel) {
+  const defaults = {
+    def:      'magistral-medium-latest',
+    analyst:  'glm-4.7-flash',
+    po:       'magistral-medium-latest',
+    arch:     'gemini-2.5-flash',
+    back:     'devstral-latest',
+    front:    'devstral-latest',
+    integ:    'meta-llama/llama-4-scout-17b-16e-instruct',
+    qa:       'codestral-latest',
+    sec:      'mistral-large-latest',
+    docs:     'glm-4.7-flash',
+    rev:      'gpt-oss-120b',
+  };
+  const pfx = panel ? 'pm-' : 'm-';
+  const defId = panel ? 'p-def' : 'c-def';
+  const selId = panel ? 'p-def-sel' : 'c-def-sel';
+  document.getElementById(defId).value = defaults.def;
+  document.getElementById(selId).value = defaults.def;
+  ['analyst','po','arch','back','front','integ','qa','sec','docs','rev'].forEach(k=>{
+    const el = document.getElementById(pfx+k); if(el) el.value = defaults[k];
+  });
+  toast('Modèles optimisés appliqués ✓','ok');
+}
+
+function saveConfig() {
+  const url = document.getElementById('c-url').value.trim();
+  const key = document.getElementById('c-key').value.trim();
+  if (!url||!key) { toast('URL et clé API obligatoires','err'); return; }
+  S.cfg.url=url; S.cfg.key=key;
+  S.cfg.defModel = document.getElementById('c-def').value.trim();
+  S.cfg.models = {
+    analyst:document.getElementById('m-analyst').value.trim(),
+    po:document.getElementById('m-po').value.trim(),
+    architect:document.getElementById('m-arch').value.trim(),
+    backend:document.getElementById('m-back').value.trim(),
+    frontend:document.getElementById('m-front').value.trim(),
+    integration:document.getElementById('m-integ').value.trim(),
+    qa:document.getElementById('m-qa').value.trim(),
+    security:document.getElementById('m-sec').value.trim(),
+    docs:document.getElementById('m-docs').value.trim(),
+    reviewer:document.getElementById('m-rev').value.trim(),
+  };
+  save(); hideModal(); syncCfgPanel();
+  setStatus('ok','prêt');
+  toast('Configuration sauvegardée ✓','ok');
+  sysMsg('✓ Prêt. Collez un ticket pour lancer le pipeline, posez une question, ou donnez une instruction.');
+}
+
+function updateCfg() {
+  S.cfg.url=document.getElementById('p-url').value.trim();
+  S.cfg.key=document.getElementById('p-key').value.trim();
+  S.cfg.defModel=document.getElementById('p-def').value.trim();
+  S.cfg.addOnly=document.getElementById('p-addonly').value;
+  S.cfg.timeout=parseInt(document.getElementById('p-to').value)||90;
+  S.project.stack=document.getElementById('p-stack').value.trim();
+  S.project.conventions=document.getElementById('p-conv').value.trim();
+  const keys=['analyst','po','arch','back','front','integ','qa','sec','docs','rev'];
+  const ids=['analyst','po','architect','backend','frontend','integration','qa','security','docs','reviewer'];
+  S.cfg.models={};
+  keys.forEach((k,i)=>{ S.cfg.models[ids[i]]=document.getElementById('pm-'+k).value.trim(); });
+  save(); closePanel('cfgPanel'); toast('Config mise à jour ✓','ok');
+}
+
+function syncCfgPanel() {
+  document.getElementById('p-url').value=S.cfg.url||'';
+  document.getElementById('p-key').value=S.cfg.key||'';
+  const def=S.cfg.defModel||'';
+  document.getElementById('p-def').value=def;
+  document.getElementById('p-def-sel').value=def;
+  document.getElementById('p-addonly').value=S.cfg.addOnly||DEFAULT_SKILLS[0].content;
+  document.getElementById('p-to').value=S.cfg.timeout||90;
+  document.getElementById('p-stack').value=S.project?.stack||'Java 17 / Spring Boot 3 (backend) · React JS (frontend) · REST API · JPA/Hibernate';
+  document.getElementById('p-conv').value=S.project?.conventions||'';
+  const keys=['analyst','po','arch','back','front','integ','qa','sec','docs','rev'];
+  const ids=['analyst','po','architect','backend','frontend','integration','qa','security','docs','reviewer'];
+  keys.forEach((k,i)=>{ const el=document.getElementById('pm-'+k); if(el) el.value=S.cfg.models[ids[i]]||''; });
+}
+
+function hideModal() { document.getElementById('cfgModal').style.display='none'; }
+
+// ═══════════════════════════════════════════════════════
+//  SESSION
+// ═══════════════════════════════════════════════════════
+function newSession(silent) {
+  S.sess={id:'S-'+(Date.now()+'').slice(-5), state:'IDLE', ticket:null, progress:{}, clarQ:[], hist:[]};
+  document.getElementById('sess-pill').textContent='S-'+S.sess.id.split('-')[1];
+  resetAgSt();
+  if (!silent) { clearMsgs(); sysMsg('Nouvelle session. Prêt pour un nouveau ticket.'); }
+  save();
+}
+
+function resetAgSt() { AGENTS.forEach(a=>setAgSt(a.id,'—')); }
+
+// ═══════════════════════════════════════════════════════
+//  MESSAGE CLASSIFIER — jamais de pipeline inutile
+// ═══════════════════════════════════════════════════════
+async function classify(text) {
+  const t = text.trim();
+  const lo = t.toLowerCase();
+  // Préfixes explicites
+  if (/^(ticket|📋|story|feat|fix|bug|refactor|chore|task)\s*:/i.test(t)) return 'TICKET';
+  if (/^(question|❓|\?)\s*/i.test(t) || t.endsWith('?')) return 'QUESTION';
+  if (/^(instruction|⚡|config|règle|rule)\s*:/i.test(t)) return 'INSTRUCTION';
+  if (/^(clarification|💬|réponse|rep)\s*:/i.test(t)) return 'CLARIFICATION';
+  if (S.sess.state === 'WAITING_CLARIFICATION') return 'CLARIFICATION';
+  // Messages trop courts ou salutations → question directe
+  if (t.length < 15 || /^(hi|hello|salut|bonjour|test|ok|merci|thanks|oui|non|yes|no)$/i.test(t)) return 'QUESTION';
+  // Heuristique ticket: contient des mots clés agile
+  if (/\b(implémenter|implementer|créer|creer|concevoir|construire|développer|developper|ajouter|modifier|corriger|refactoriser|migrer|endpoint|api|composant|page|module|service|feature|user story|en tant que|backlog|base de donn|bdd|route|controller|repository)\b/i.test(t)) return 'TICKET';
+  // Appel IA si ambigu
+  if (!S.cfg.key) return 'QUESTION';
+  try {
+    const r = await llm('analyst',
+      'Classe ce message en UN SEUL mot: TICKET, QUESTION, INSTRUCTION ou CLARIFICATION.\nTICKET=tâche de développement précise. QUESTION=demande de réponse ou message vague. INSTRUCTION=directive de configuration. CLARIFICATION=précision sur ticket en cours.\nRéponds UNIQUEMENT par le mot, rien d\'autre.',
+      [{role:'user',content:t.slice(0,300)}], 10);
+    const c = r.trim().toUpperCase().replace(/[^A-Z]/g,'');
+    if (['TICKET','QUESTION','INSTRUCTION','CLARIFICATION'].includes(c)) return c;
+  } catch(e){}
+  return 'QUESTION';
+}
+
+// ═══════════════════════════════════════════════════════
+//  SEND HANDLER
+// ═══════════════════════════════════════════════════════
+async function send() {
+  const el = document.getElementById('inp');
+  const text = el.value.trim();
+  if (!text) return;
+  if (!S.cfg.key) { toast('Configurez l\'API (bouton ⚙ Config)','err'); return; }
+  el.value=''; resize(el);
+  document.getElementById('sbtn').disabled=true;
+  addUserMsg(text);
+
+  // Mode BATCH: plusieurs tickets en séquence, NEVER STOP
+  if (/^BATCH:/i.test(text)) {
+    const lines = text.replace(/^BATCH:/i,'').split('\n').map(l=>l.trim()).filter(l=>l.length>5);
+    sysMsg(`📦 Mode Batch — ${lines.length} ticket(s) en file. Pipeline continu sans interruption.`);
+    for (const line of lines) {
+      if (_stopRequested) { sysMsg('Batch arrêté par l\'utilisateur.'); break; }
+      await handleTicket(line);
+      await new Promise(r=>setTimeout(r,800)); // pause entre tickets
+    }
+    document.getElementById('sbtn').disabled=false;
+    save(); return;
+  }
+
+  setStatus('run','classification...');
+  const type = await classify(text);
+  try {
+    if (type==='QUESTION') await handleQ(text);
+    else if (type==='INSTRUCTION') await handleInstr(text);
+    else if (type==='CLARIFICATION') await handleClar(text);
+    else { await handleTicket(text); }
+  } catch(e) { errMsg('Erreur: '+e.message); setStatus('ok','prêt'); }
+  showStopBtn(false);
+  document.getElementById('sbtn').disabled=false;
+  save();
+}
+
+// ─── QUESTION ───
+async function handleQ(text) {
+  setStatus('run','réflexion...');
+  setAgSt('analyst','💬');
+  showTyping('analyst');
+  const ctx = cbCtx();
+  const ans = await llm('analyst',
+    'Tu es un expert agile. Réponds directement et précisément.'+(ctx?'\n\nContexte codebase:\n'+ctx:''),
+    [{role:'user',content:text}], 1000);
+  rmTyping(); agMsg('analyst','❓ Réponse directe', ans, []);
+  setAgSt('analyst','✓'); setStatus('ok','prêt');
+}
+
+// ─── INSTRUCTION ───
+async function handleInstr(text) {
+  setStatus('run','traitement...');
+  showTyping('analyst');
+  const ans = await llm('analyst',
+    'Tu es un orchestrateur. L\'utilisateur donne une instruction. Confirme et explique comment tu vas l\'appliquer.',
+    [{role:'user',content:text}], 300);
+  rmTyping();
+  S.skills.push({id:'i'+Date.now(),name:'Instruction: '+text.slice(0,50),content:text,agents:['all'],on:true});
+  renderSkills();
+  agMsg('analyst','⚡ Instruction enregistrée', ans, ['saved']);
+  setStatus('ok','prêt');
+}
+
+// ─── CLARIFICATION ───
+async function handleClar(text) {
+  if (!S.sess.ticket) { await handleQ(text); return; }
+  S.sess.clarQ=[];
+  S.sess.ticket.clars=(S.sess.ticket.clars||[]);
+  S.sess.ticket.clars.push(text);
+  S.sess.state='RUNNING';
+  sysMsg('Clarification reçue. Reprise du pipeline...');
+  await runPipeline(S.sess.ticket, true);
+}
+
+// ─── STOP ───
+let _stopRequested = false;
+function stopPipeline() { _stopRequested = true; setStatus('ok','arrêt demandé…'); }
+function checkStop() { if (_stopRequested) { _stopRequested=false; throw new Error('Pipeline arrêté par l\'utilisateur.'); } }
+function showStopBtn(show) {
+  document.getElementById('stop-fixed').style.display = show ? 'inline-block' : 'none';
+}
+
+// ─── TICKET → PIPELINE ───
+async function handleTicket(text) {
+  S.sess.ticket = { raw:text, id:'T-'+(Date.now()+'').slice(-4), clars:[], data:{} };
+  S.sess.progress = {};
+  _stopRequested = false;
+  resetAgSt();
+  showPipeline();
+  await runPipeline(S.sess.ticket, false);
+}
+
+// ═══════════════════════════════════════════════════════
+//  PIPELINE INTELLIGENT — skip automatique selon domaine
+// ═══════════════════════════════════════════════════════
+async function runPipeline(ticket, resuming) {
+  S.sess.state='RUNNING';
+  if (!resuming) setStatus('run','pipeline démarré');
+  showStopBtn(true);
+
+  try {
+    // ── 1. ANALYST ──
+    if (!done('analyst')) {
+      checkStop();
+      updPip('analyst','run');
+      const raw = await runAgent('analyst', ticket, buildCtx('analyst',ticket));
+      let parsed = {};
+      try { parsed = JSON.parse(raw.replace(/```json|```/g,'').trim()); } catch(e){ parsed={type:'FEATURE',domain:'fullstack',needsFrontend:true,needsBackend:true,needsSecurity:true,summary:raw.slice(0,200),ambiguities:[]}; }
+      ticket.data.analyst = parsed;
+      ticket.data.analystRaw = raw;
+      markDone('analyst'); updPip('analyst','done');
+      if (parsed.ambiguities?.length>0) {
+        const q = parsed.ambiguities[0];
+        if (typeof q==='string' && q.length>10) { showStopBtn(false); askClar([q]); return; }
+      }
+    }
+
+    const d = ticket.data.analyst || {};
+    // Dériver les flags de skip depuis l'analyse
+    const needsBE  = d.needsBackend  !== false;
+    const needsFE  = d.needsFrontend !== false;
+    const needsSec = d.needsSecurity !== false;
+    const needsInteg = needsBE && needsFE; // intégration seulement si les deux
+
+    // ── 2. PRODUCT OWNER ──
+    if (!done('po')) {
+      checkStop(); updPip('po','run');
+      const raw = await runAgent('po', ticket, buildCtx('po',ticket));
+      if (needsClar(raw)) { showStopBtn(false); askClar(extractQ(raw)); return; }
+      ticket.data.po = raw; markDone('po'); updPip('po','done');
+    }
+
+    // ── 3. ARCHITECT ──
+    if (!done('architect')) {
+      checkStop(); updPip('architect','run');
+      const raw = await runAgent('architect', ticket, buildCtx('architect',ticket));
+      if (needsClar(raw)) { showStopBtn(false); askClar(extractQ(raw)); return; }
+      ticket.data.architect = raw; markDone('architect'); updPip('architect','done');
+    }
+
+    // ── 4. BACKEND (skip si domaine purement frontend) ──
+    if (!needsBE) {
+      if (!done('backend')) { S.sess.progress['backend']='skip'; updPip('backend','skip'); setAgSt('backend','—'); }
+    } else if (!done('backend')) {
+      checkStop(); updPip('backend','run');
+      const raw = await runAgent('backend', ticket, buildCtx('backend',ticket));
+      if (needsClar(raw)) { showStopBtn(false); askClar(extractQ(raw)); return; }
+      ticket.data.backend = raw; markDone('backend'); updPip('backend','done');
+    }
+
+    // ── 5. FRONTEND (skip si domaine purement backend) ──
+    if (!needsFE) {
+      if (!done('frontend')) { S.sess.progress['frontend']='skip'; updPip('frontend','skip'); setAgSt('frontend','—'); }
+    } else if (!done('frontend')) {
+      checkStop(); updPip('frontend','run');
+      const raw = await runAgent('frontend', ticket, buildCtx('frontend',ticket));
+      if (needsClar(raw)) { showStopBtn(false); askClar(extractQ(raw)); return; }
+      ticket.data.frontend = raw; markDone('frontend'); updPip('frontend','done');
+    }
+
+    // ── 6. INTEGRATION (skip si mono-domaine) ──
+    if (!needsInteg) {
+      if (!done('integration')) { S.sess.progress['integration']='skip'; updPip('integration','skip'); setAgSt('integration','—'); }
+    } else if (!done('integration')) {
+      checkStop(); updPip('integration','run');
+      const raw = await runAgent('integration', ticket, buildCtx('integration',ticket));
+      ticket.data.integration = raw; markDone('integration'); updPip('integration','done');
+    }
+
+    // ── 7. QA ──
+    if (!done('qa')) {
+      checkStop(); updPip('qa','run');
+      const raw = await runAgent('qa', ticket, buildCtx('qa',ticket));
+      ticket.data.qa = raw; markDone('qa'); updPip('qa','done');
+    }
+
+    // ── 8. SECURITY (skip si needsSecurity false) ──
+    if (!needsSec) {
+      if (!done('security')) { S.sess.progress['security']='skip'; updPip('security','skip'); setAgSt('security','—'); }
+    } else if (!done('security')) {
+      checkStop(); updPip('security','run');
+      const raw = await runAgent('security', ticket, buildCtx('security',ticket));
+      ticket.data.security = raw; markDone('security'); updPip('security','done');
+    }
+
+    // ── 9. DOCS ──
+    if (!done('docs')) {
+      checkStop(); updPip('docs','run');
+      const raw = await runAgent('docs', ticket, buildCtx('docs',ticket));
+      ticket.data.docs = raw; markDone('docs'); updPip('docs','done');
+    }
+
+    // ── 10. DOUBLE REVIEW — 2 reviewers doivent valider ──
+    await runDoubleReview(ticket);
+
+    showStopBtn(false);
+    S.sess.state='IDLE';
+    setStatus('ok','pipeline complet ✓');
+    sysMsg('✅ Pipeline complet — '+ticket.id+'. Posez des questions ou soumettez un nouveau ticket.');
+    // Mémoriser dans le contexte projet (program.md vivant)
+    if (!S.project.memory) S.project.memory = [];
+    const analObj = ticket.data.analyst || {};
+    const codeBlobs = [ticket.data?.backend||'', ticket.data?.frontend||''].join('\n');
+    const filesFound = [...codeBlobs.matchAll(/\/\/\s*(src\/[^\n]+\.(java|jsx?|ts))/g)].map(m=>m[1]);
+    // Extraire le score /10 du reviewer
+    const reviewText = ticket.data.reviewer||'';
+    const scoreMatch = reviewText.match(/\b([0-9]|10)\s*\/\s*10/);
+    const nogo = /no.go|reject/i.test(reviewText);
+    S.project.memory.push({
+      ticketId: ticket.id,
+      summary:  analObj.summary || ticket.raw?.slice(0,80) || ticket.id,
+      files:    [...new Set(filesFound)].slice(0,8),
+      score:    scoreMatch ? scoreMatch[1] : null,
+      nogo
+    });
+    if (S.project.memory.length > 20) S.project.memory = S.project.memory.slice(-20);
+    save();
+
+  } catch(e) {
+    showStopBtn(false);
+    S.sess.state='IDLE';
+    setStatus('ok', _stopRequested ? 'arrêté' : 'erreur');
+    _stopRequested = false;
+    errMsg('Erreur pipeline: '+e.message);
+  }
+}
+
+// ── DOUBLE REVIEW avec retry ciblé (max 2 cycles) ──
+async function runDoubleReview(ticket) {
+  for (let cycle = 0; cycle < 2; cycle++) {
+    checkStop();
+    // Reviewer 1 (model défaut)
+    const r1key = cycle===0 ? 'reviewer' : 'reviewer_r2';
+    updPip('reviewer', cycle===0 ? 'run' : 'run');
+    const rev1 = await runAgent('reviewer', ticket, buildCtx('reviewer',ticket));
+    ticket.data[r1key] = rev1;
+    if (cycle===0) { markDone('reviewer'); updPip('reviewer','done'); }
+
+    checkStop();
+    // Reviewer 2 (model différent pour éviter biais)
+    showTyping('reviewer');
+    const sys2 = buildSysPrompt('reviewer');
+    const model2 = S.cfg.models['security'] || S.cfg.defModel || 'magistral-medium-latest'; // modèle alternatif
+    const rev2 = await llm('security', sys2, [{role:'user',content:buildCtx('reviewer',ticket)}], 1500);
+    rmTyping();
+    ticket.data.reviewer2 = rev2;
+    agMsg('reviewer', '✅ CODE REVIEW #2', rev2, [ticket.id, 'reviewer2']);
+
+    // Vérifier si les deux sont d'accord (cherche NO-GO dans les deux)
+    const nogo1 = /no.go|reject|refuser|refus/i.test(rev1);
+    const nogo2 = /no.go|reject|refuser|refus/i.test(rev2);
+
+    if (!nogo1 && !nogo2) break; // les deux valident → on sort
+
+    if (cycle < 1) {
+      // Identifier l'agent à corriger depuis les reviews
+      const toFix = identifyAgentToFix(rev1, rev2, ticket);
+      sysMsg(`⚠ Les reviewers demandent des corrections sur: ${toFix.join(', ')}. Retry...`);
+      for (const agId of toFix) {
+        checkStop();
+        delete S.sess.progress[agId];
+        updPip(agId, 'run');
+        const fixed = await runAgent(agId, ticket, buildCtx(agId,ticket)+'\n\n## FEEDBACK REVIEWERS\n'+rev1+'\n---\n'+rev2);
+        ticket.data[agId] = fixed;
+        markDone(agId); updPip(agId,'done');
+      }
+      // Reset reviewer pour relancer
+      delete S.sess.progress['reviewer'];
+    }
+  }
+}
+
+// Identifier quels agents doivent corriger selon les reviews
+function identifyAgentToFix(rev1, rev2, ticket) {
+  const combined = (rev1+rev2).toLowerCase();
+  const candidates = [];
+  if (/backend|service|controller|repository|api endpoint/i.test(combined) && ticket.data.backend) candidates.push('backend');
+  if (/frontend|composant|react|component/i.test(combined) && ticket.data.frontend) candidates.push('frontend');
+  if (/sécurité|security|owasp|injection|xss/i.test(combined)) candidates.push('security');
+  if (/test|qa|couverture|coverage/i.test(combined)) candidates.push('qa');
+  return candidates.length ? candidates.slice(0,2) : ['backend']; // max 2 agents à corriger
+}
+
+// ─── HELPERS PIPELINE ───
+const done = id => S.sess.progress[id]==='done'||S.sess.progress[id]==='skip';
+const markDone = id => { S.sess.progress[id]='done'; setAgSt(id,'✓'); };
+const needsClar = t => /CLARIFICATION_NEEDED:/i.test(t);
+const extractQ = t => { const m=t.match(/CLARIFICATION_NEEDED:\s*(.+)/i); return m?[m[1].trim()]:['Besoin de précisions supplémentaires']; };
+
+// ─── CONSTRUIRE LE CONTEXTE POUR CHAQUE AGENT (minimal, ciblé) ───
+function buildCtx(agentId, ticket) {
+  const d = ticket.data;
+  const clars = (ticket.clars||[]).join('\n');
+  const c = clars ? '\n\nCLARIFICATIONS:\n'+clars : '';
+  // Chaque agent reçoit UNIQUEMENT ce dont il a besoin
+  const ctx = {
+    analyst:     `TICKET BRUT:\n${ticket.raw}${c}`,
+    po:          `TICKET:\n${ticket.raw}\n\nANALYSE:\n${JSON.stringify(d.analyst,null,2)}${c}`,
+    architect:   `TICKET:\n${ticket.raw}\n\nANALYSE:\n${JSON.stringify(d.analyst,null,2)}\n\nUSER STORIES:\n${d.po||''}${c}`,
+    backend:     `TICKET:\n${ticket.raw}\n\nUSER STORIES:\n${d.po||''}\n\nPLAN ARCHI:\n${d.architect||''}${c}`,
+    frontend:    `TICKET:\n${ticket.raw}\n\nUSER STORIES:\n${d.po||''}\n\nPLAN ARCHI (interfaces/DTOs uniquement):\n${(d.architect||'').slice(0,1500)}\n\nENDPOINTS BACKEND (contrats API):\n${extractApiContracts(d.backend||'')}${c}`,
+    integration: `TICKET:\n${ticket.raw}\n\nENDPOINTS BACKEND:\n${extractApiContracts(d.backend||'')}\n\nAPPELS API FRONTEND:\n${extractApiFrontend(d.frontend||'')}`,
+    qa:          `TICKET:\n${ticket.raw}\n\nCRITÈRES (PO):\n${d.po||''}\n\nBACKEND:\n${d.backend||''}\n\nFRONTEND:\n${d.frontend||''}`,
+    security:    `TICKET:\n${ticket.raw}\n\nBACKEND:\n${d.backend||''}\n\nFRONTEND:\n${d.frontend||''}`,
+    docs:        `TICKET:\n${ticket.raw}\n\nARCHI:\n${d.architect||''}\n\nBACKEND:\n${d.backend||''}\n\nFRONTEND:\n${d.frontend||''}`,
+    reviewer:    `TICKET:\n${ticket.raw}\n\n## PO\n${d.po||''}\n\n## ARCHI\n${d.architect||''}\n\n## BACKEND\n${d.backend||''}\n\n## FRONTEND\n${d.frontend||''}\n\n## QA\n${d.qa||''}\n\n## SÉCURITÉ\n${d.security||''}`,
+  };
+  return ctx[agentId]||ticket.raw;
+}
+
+// Extraire seulement les signatures d'endpoints du code backend
+function extractApiContracts(backendCode) {
+  if (!backendCode) return '';
+  const lines = backendCode.split('\n');
+  return lines.filter(l => /@(Get|Post|Put|Delete|Patch)Mapping|@RequestMapping|ResponseEntity|@RestController/i.test(l)).join('\n') || backendCode.slice(0,800);
+}
+
+// Extraire seulement les appels axios/fetch du code frontend
+function extractApiFrontend(frontendCode) {
+  if (!frontendCode) return '';
+  const lines = frontendCode.split('\n');
+  return lines.filter(l => /axios\.|fetch\(|api\.|\.get\(|\.post\(|\.put\(|\.delete\(/i.test(l)).join('\n') || frontendCode.slice(0,800);
+}
+
+// ─── RUN UN AGENT — streaming + accordion ───
+async function runAgent(agentId, ticket, userMsg) {
+  setAgSt(agentId,'⚡');
+  rmTyping();
+  const sys = buildSysPrompt(agentId);
+  const ag = AG[agentId];
+  const tags = [ticket.id, 'session:'+S.sess.id, agentId];
+  const ts = new Date().toLocaleTimeString('fr',{hour:'2-digit',minute:'2-digit'});
+  const bodyId = 'sb-'+agentId+'-'+Date.now();
+
+  // Créer le message avec accordion ouvert pendant streaming
+  const msgEl = document.createElement('div'); msgEl.className='amsg';
+  msgEl.innerHTML=`<div class="amsg-hd" onclick="toggleAmsg(this)">
+    <span class="abadge" style="background:${ag.color}22;color:${ag.color};border:1px solid ${ag.color}44">${esc(ag.label)}</span>
+    <span class="amsg-title">${esc(ag.emoji+' '+ag.label)}</span>
+    <span class="amsg-time">${ts}</span>
+    <span class="amsg-chevron">▾</span>
+  </div>
+  <div class="amsg-body streaming" id="${bodyId}"></div>`;
+  appendMsg(msgEl);
+  scrollBottom();
+
+  try {
+    const raw = await llmStream(agentId, sys, [{role:'user',content:userMsg}], document.getElementById(bodyId));
+    const bodyEl = document.getElementById(bodyId);
+    if (bodyEl) {
+      bodyEl.classList.remove('streaming');
+      bodyEl.innerHTML = renderAgentOutput(agentId, raw);
+      // Garder ouvert — l'utilisateur peut replier manuellement
+      bodyEl.classList.add('expanded');
+      msgEl.querySelector('.amsg-chevron').textContent='▾';
+    }
+    const ft = document.createElement('div'); ft.className='amsg-ft';
+    ft.innerHTML = tags.map(t=>`<span class="tag">${esc(t)}</span>`).join('');
+    msgEl.appendChild(ft);
+    scrollBottom();
+    setAgSt(agentId,'✓');
+    return raw;
+  } catch(e) {
+    const bodyEl = document.getElementById(bodyId);
+    if (bodyEl) { bodyEl.classList.remove('streaming'); bodyEl.style.color='var(--rd)'; bodyEl.textContent=e.message; }
+    setAgSt(agentId,'✗');
+    throw e;
+  }
+}
+
+function toggleAmsg(hd) {
+  const body = hd.nextElementSibling;
+  if (!body || !body.classList.contains('amsg-body')) return;
+  const ch = hd.querySelector('.amsg-chevron');
+  const isCollapsed = body.classList.contains('collapsed');
+  if (isCollapsed) {
+    body.classList.remove('collapsed');
+    body.classList.add('expanded');
+    if(ch) ch.textContent='▾';
+  } else {
+    body.classList.add('collapsed');
+    body.classList.remove('expanded');
+    if(ch) ch.textContent='▸';
+  }
+}
+
+// Scroll vers le bas seulement si l'utilisateur est déjà en bas
+function scrollBottom(force) {
+  const m = document.getElementById('msgs');
+  const atBottom = m.scrollHeight - m.scrollTop - m.clientHeight < 150;
+  if (force || atBottom) m.scrollTop = m.scrollHeight;
+}
+
+// Rendu final : diff si correction, markdown sinon
+function renderAgentOutput(agentId, raw) {
+  // Si le contenu contient un diff explicite ou modifie des fichiers existants connus
+  if (/^[-+]{3}|^@@|^diff --git/m.test(raw)) return renderDiff(raw);
+  // Sinon markdown normal
+  return md(raw);
+}
+
+// Rendu diff coloré (préserve la vision globale)
+function renderDiff(raw) {
+  const blocks = raw.split(/(?=```diff|```java|```jsx?)/);
+  return blocks.map(block => {
+    const diffMatch = block.match(/```diff\n([\s\S]*?)```/);
+    if (!diffMatch) return md(block);
+    const lines = diffMatch[1].split('\n');
+    const fileMatch = lines[0].match(/^---\s+(.+)/);
+    const fileName = fileMatch ? fileMatch[1].replace(/^a\//,'') : 'diff';
+    const lineHtml = lines.map(l => {
+      if (l.startsWith('+') && !l.startsWith('+++')) return `<div class="diff-line d-add">${esc(l)}</div>`;
+      if (l.startsWith('-') && !l.startsWith('---')) return `<div class="diff-line d-del">${esc(l)}</div>`;
+      if (l.startsWith('@@')) return `<div class="diff-line" style="color:var(--pu);font-weight:600">${esc(l)}</div>`;
+      return `<div class="diff-line d-ctx">${esc(l)}</div>`;
+    }).join('');
+    return `<div class="diff-block"><div class="diff-hd">📄 <span>${esc(fileName)}</span></div><div class="diff-lines">${lineHtml}</div></div>`;
+  }).join('');
+}
+
+// ─── SYSTEM PROMPT D'UN AGENT ───
+function buildSysPrompt(agentId) {
+  const ag = AG[agentId];
+  const cbCtxStr = cbCtx();
+  const activeSkills = S.skills.filter(s=>s.on&&(s.agents.includes('all')||s.agents.includes(agentId)));
+  const skillsBlock = activeSkills.length ? '\n\n## SKILLS ACTIFS\n'+activeSkills.map(s=>`### ${s.name}\n${s.content}`).join('\n\n') : '';
+  const addOnly = S.cfg.addOnly||'Ne jamais supprimer ni modifier de code existant sans demande explicite.';
+  const programMd = buildProgramMd(agentId);
+  return `${ag.role}\n\n${programMd}\n\n## RÈGLE ABSOLUE\n${addOnly}${cbCtxStr?'\n\n## CODEBASE CONTEXT\n'+cbCtxStr:''}${skillsBlock}\n\nRéponds en français. Le code reste en anglais (Java/React).`;
+}
+
+// ─── PROGRAM.MD — contexte projet vivant, à la Karpathy ───
+// Injecté dans tous les agents. Mis à jour après chaque ticket complété.
+function buildProgramMd(agentId) {
+  const p = S.project;
+  const mem = (p.memory||[]).slice(-8);
+  // Extraire les meilleurs scores de review
+  const scores = mem.filter(m=>m.score).map(m=>`${m.ticketId}: ${m.score}/10 — ${m.summary}`);
+  const filesKnown = [...new Set(mem.flatMap(m=>m.files||[]))].slice(0,15);
+
+  let md = `## CONTEXTE PROJET (program.md)\n`;
+  md += `**Stack**: ${p.stack||'Java 17 / Spring Boot 3 · React JS · JPA/Hibernate'}\n`;
+  if (p.conventions) md += `**Conventions**: ${p.conventions}\n`;
+  if (filesKnown.length) md += `\n**Fichiers connus du projet** (déjà créés dans les tickets précédents):\n${filesKnown.map(f=>`- ${f}`).join('\n')}\n`;
+  if (mem.length) {
+    md += `\n**Historique des tickets** (du plus récent):\n`;
+    md += mem.slice().reverse().map(m=>`- [${m.ticketId}] ${m.summary}${m.score?' → score '+m.score+'/10':''}${m.nogo?' ⚠ NO-GO':''}${m.files?.length?' | '+m.files.join(', '):''}`).join('\n');
+  }
+  if (scores.length) md += `\n\n**Scores de review récents**: ${scores.slice(-3).join(' | ')}`;
+  md += `\n\n**RÈGLE CRITIQUE**: Tes réponses doivent être cohérentes avec l'historique ci-dessus. Ne recrée pas des fichiers déjà existants — modifie-les (add-only). Utilise les mêmes patterns que les tickets précédents.`;
+  return md;
+}
+
+// ─── CLARIFICATION ───
+function askClar(questions) {
+  S.sess.state='WAITING_CLARIFICATION';
+  S.sess.clarQ=questions;
+  setStatus('wait','clarification requise');
+  const box = document.createElement('div');
+  box.className='clar-box';
+  box.innerHTML=`<div class="clar-lbl">❓ CLARIFICATION REQUISE</div>
+    <div class="clar-q">${esc(questions[0])}</div>
+    <div class="clar-acts">
+      <button class="cbtn p" onclick="focusInp('CLARIFICATION: ')">Répondre</button>
+      <button class="cbtn s" onclick="skipClar(this)">Continuer sans répondre</button>
+    </div>`;
+  appendMsg(box);
+}
+
+function skipClar(btn) {
+  btn.closest('.clar-box').remove();
+  S.sess.ticket.clars.push('[Pas de réponse — continuer avec hypothèses]');
+  runPipeline(S.sess.ticket, true);
+}
+
+// ═══════════════════════════════════════════════════════
+//  LLM CALLER — streaming SSE + retry automatique
+// ═══════════════════════════════════════════════════════
+
+const AGENT_TOKENS = {
+  analyst: 400, po: 800, architect: 1200,
+  backend: 2500, frontend: 2000, integration: 800,
+  qa: 1500, security: 800, docs: 800, reviewer: 1000
+};
+const FALLBACK_MODELS = ['magistral-medium-latest','gemini-2.5-flash','gpt-oss-120b','llama-3.3-70b-versatile'];
+
+// Streaming : affiche le texte token par token dans targetEl, retourne le texte complet
+async function llmStream(agentId, systemPrompt, messages, targetEl) {
+  const tok = AGENT_TOKENS[agentId] || 1200;
+  const baseUrl = (S.cfg.url || 'http://localhost:8085/proxy').replace(/\/+$/, '');
+  const url = baseUrl + '/chat/completions';
+  // Timeout adaptatif : agents lourds ont plus de temps
+  const heavyAgents = {backend:240, frontend:240, architect:200, qa:180, reviewer:180};
+  const to = (heavyAgents[agentId] || S.cfg.timeout || 180) * 1000;
+  const primary = S.cfg.models[agentId] || S.cfg.defModel || 'magistral-medium-latest';
+  const toTry = [primary, ...FALLBACK_MODELS.filter(m=>m!==primary)];
+
+  for (let attempt = 0; attempt < toTry.length; attempt++) {
+    const model = toTry[attempt];
+    if (attempt > 0) {
+      setStatus('run', `retry sur ${model}…`);
+      await new Promise(r=>setTimeout(r,1200));
+    }
+    const body = { model, max_tokens: tok, stream: true,
+      messages: [{role:'system',content:systemPrompt}, ...messages] };
+    const ctrl = new AbortController();
+    const timer = setTimeout(()=>ctrl.abort(), to);
+    let resp;
+    try {
+      resp = await fetch(url, {
+        method:'POST',
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.cfg.key},
+        body:JSON.stringify(body), signal:ctrl.signal
+      });
+    } catch(e) {
+      clearTimeout(timer);
+      if (e.name==='AbortError') throw new Error(`Timeout ${agentId} (${S.cfg.timeout}s).`);
+      throw new Error('Erreur réseau: '+e.message+'. Proxy: '+S.cfg.url);
+    }
+    clearTimeout(timer);
+    if (resp.status===429||resp.status===502||resp.status===503) { if(attempt<toTry.length-1) continue; }
+    if (!resp.ok) {
+      let err=await resp.text().catch(()=>'');
+      try{const j=JSON.parse(err);err=j.error?.message||j.message||err;}catch(e){}
+      if (/not in the catalog|not found/i.test(err)&&attempt<toTry.length-1) continue;
+      throw new Error(`API ${resp.status} (${model}): ${err.slice(0,200)}`);
+    }
+    // Lire le stream SSE
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder();
+    let full = '';
+    let buf = '';
+    try {
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, {stream:true});
+        const lines = buf.split('\n');
+        buf = lines.pop(); // garder le fragment incomplet
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue;
+          const data = line.slice(5).trim();
+          if (data==='[DONE]') break;
+          try {
+            const chunk = JSON.parse(data);
+            const delta = chunk.choices?.[0]?.delta?.content || '';
+            if (delta) {
+              full += delta;
+              if (targetEl) {
+                const esc2 = full.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+                targetEl.innerHTML = '<div style="white-space:pre-wrap;font-family:var(--mono);font-size:12px;color:var(--tl)">'+esc2+'</div>';
+                scrollBottom();
+              }
+            }
+          } catch(e) {}
+        }
+      }
+    } catch(e) {
+      if (e.name==='AbortError') throw new Error(`Timeout ${agentId}.`);
+    }
+    if (full) return full;
+    // Stream vide → fallback non-streaming
+    if (attempt < toTry.length-1) continue;
+    throw new Error(`Réponse vide de ${model}`);
+  }
+  throw new Error(`Tous les modèles ont échoué pour ${agentId}`);
+}
+
+// llm() non-streaming pour classify et double-review (pas de targetEl)
+async function llm(agentId, systemPrompt, messages, maxTokens) {
+  return llmStream(agentId, systemPrompt, messages, null);
+}
+
+// ═══════════════════════════════════════════════════════
+//  UI — MESSAGES
+// ═══════════════════════════════════════════════════════
+function addUserMsg(text) {
+  const d=document.createElement('div'); d.className='msg-user';
+  d.innerHTML=`<div class="msg-hd">Vous</div><div class="bbl">${esc(text)}</div>`;
+  appendMsg(d);
+}
+function sysMsg(text) {
+  const d=document.createElement('div'); d.className='msg-sys';
+  d.innerHTML=`<div class="msg-hd">🤖 AgileAI</div><div class="bbl">${esc(text)}</div>`;
+  appendMsg(d);
+}
+function errMsg(text) {
+  const d=document.createElement('div'); d.className='msg-sys';
+  d.innerHTML=`<div class="msg-hd">⚠ Erreur</div><div class="bbl" style="color:var(--rd)">${esc(text)}</div>`;
+  appendMsg(d);
+}
+function agMsg(agentId, title, content, tags) {
+  const ag=AG[agentId]; if(!ag) return;
+  const d=document.createElement('div'); d.className='amsg';
+  const ts = new Date().toLocaleTimeString('fr',{hour:'2-digit',minute:'2-digit'});
+  const tagsHtml=(tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('');
+  d.innerHTML=`<div class="amsg-hd">
+    <span class="abadge" style="background:${ag.color}22;color:${ag.color};border:1px solid ${ag.color}44">${esc(ag.label)}</span>
+    <span class="amsg-title">${esc(title)}</span>
+    <span class="amsg-time">${ts}</span>
+  </div>
+  <div class="amsg-body">${md(content)}</div>
+  ${tagsHtml?`<div class="amsg-ft">${tagsHtml}</div>`:''}`;
+  appendMsg(d);
+}
+function showTyping(agentId) {
+  rmTyping();
+  const ag=AG[agentId]||{label:agentId,color:'#888'};
+  const d=document.createElement('div'); d.id='typing'; d.className='typing';
+  d.innerHTML=`<span></span><span></span><span></span><span class="typing-lbl" style="color:${ag.color}">${ag.label}...</span>`;
+  appendMsg(d);
+}
+function rmTyping() { const e=document.getElementById('typing'); if(e) e.remove(); }
+function appendMsg(el) {
+  const m=document.getElementById('msgs');
+  m.appendChild(el);
+  scrollBottom();
+}
+function clearMsgs() { document.getElementById('msgs').innerHTML=''; }
+
+// PIPELINE BAR
+function showPipeline() {
+  const d=document.createElement('div'); d.className='pip-bar'; d.id='pip-bar';
+  d.innerHTML=`<div class="pip-title">PIPELINE — ${S.sess.ticket.id}</div>
+  <div class="pip-steps">${AGENTS.map((a,i)=>`<div style="display:flex;align-items:center">
+    <div class="pip-node">
+      <div class="pip-c" id="pip-${a.id}">${i+1}</div>
+      <div class="pip-lbl">${a.short}</div>
+    </div>${i<AGENTS.length-1?'<div class="pip-arr">›</div>':''}
+  </div>`).join('')}</div>`;
+  appendMsg(d);
+}
+function updPip(agId, st) {
+  const el=document.getElementById('pip-'+agId); if(!el) return;
+  el.className='pip-c'+(st==='done'?' done':st==='run'?' run':st==='skip'?' skip':'');
+  if(st==='done') el.textContent='✓';
+  if(st==='skip') el.textContent='–';
+}
+
+// SIDEBAR AGENTS
+function renderAgentList() {
+  document.getElementById('ag-list').innerHTML=AGENTS.map(a=>
+    `<div class="ag-item">
+      <div class="ag-dot" id="ad-${a.id}" style="background:${a.color}44"></div>
+      <span class="ag-name">${a.emoji} ${a.label}</span>
+      <span class="ag-st" id="st-${a.id}">—</span>
+    </div>`).join('');
+}
+function renderTopAgents() {
+  document.getElementById('top-agent-row').innerHTML=AGENTS.map(a=>
+    `<div class="pill" id="tp-${a.id}" style="font-size:9px" title="${a.label}">${a.emoji}</div>`).join('');
+}
+function setAgSt(agId, val) {
+  const el=document.getElementById('st-'+agId); if(el) el.textContent=val;
+  const dot=document.getElementById('ad-'+agId);
+  if(dot){
+    const ag=AG[agId];
+    if(val==='✓') dot.style.background=ag.color;
+    else if(val==='⚡') dot.style.background=ag.color+'88';
+    else if(val==='✗') dot.style.background='var(--rd)';
+    else dot.style.background=ag.color+'33';
+  }
+  const tp=document.getElementById('tp-'+agId);
+  if(tp){
+    tp.className='pill'+(val==='✓'?' ok':val==='⚡'?' run':val==='❓'?' wait':'');
+  }
+}
+
+// STATUS
+function setStatus(type, label) {
+  const p=document.getElementById('status-pill');
+  p.className='pill'+(type==='ok'?' ok':type==='run'?' run':type==='wait'?' wait':type==='err'?' err':'');
+  p.textContent=label;
+}
+
+// ═══════════════════════════════════════════════════════
+//  PANELS
+// ═══════════════════════════════════════════════════════
+function openPanel(id) { document.getElementById(id).classList.add('open'); document.getElementById('overlay').classList.add('show'); }
+function closePanel(id) { document.getElementById(id).classList.remove('open'); document.getElementById('overlay').classList.remove('show'); }
+function closeAllPanels() { ['cbPanel','skPanel','cfgPanel'].forEach(id=>document.getElementById(id).classList.remove('open')); document.getElementById('overlay').classList.remove('show'); }
+
+// ═══════════════════════════════════════════════════════
+//  CODEBASE
+// ═══════════════════════════════════════════════════════
+function cbTab(t,btn) {
+  ['zip','paste','desc'].forEach(x=>document.getElementById('cbt-'+x).style.display=x===t?'block':'none');
+  document.querySelectorAll('.ctab').forEach(b=>b.classList.remove('active')); btn.classList.add('active');
+}
+function cbCtx() {
+  const p=[];
+  if(S.cb.sum) p.push('RÉSUMÉ: '+S.cb.sum);
+  if(S.cb.patterns) p.push('PATTERNS: '+S.cb.patterns);
+  if(S.cb.stack) p.push('STACK: '+S.cb.stack);
+  if(S.cb.pasted.length) p.push('FICHIERS:\n'+S.cb.pasted.map(f=>`// ${f.path}\n${f.content.slice(0,600)}`).join('\n\n'));
+  return p.join('\n\n');
+}
+async function onZipDrop(e) {
+  e.preventDefault(); document.getElementById('dz').classList.remove('drag');
+  const f=e.dataTransfer.files[0]; if(f&&f.name.endsWith('.zip')) await procZip(f);
+}
+async function onZipFile(e) { const f=e.target.files[0]; if(f) await procZip(f); }
+async function procZip(file) {
+  toast('Analyse ZIP...','');
+  try {
+    const zip=await JSZip.loadAsync(file);
+    const files=[]; const relevant=[];
+    zip.forEach((path,entry)=>{
+      if(!entry.dir&&!path.includes('node_modules')&&!path.includes('.git')&&!path.includes('dist/')&&!path.includes('.next/')) {
+        files.push(path);
+        if(/\.(js|ts|jsx|tsx|py|java|cs|go|php|rb|vue|svelte|json|yaml|yml|md)$/i.test(path)) relevant.push({path,entry});
+      }
+    });
+    S.cb.files=files;
+    document.getElementById('ftree').innerHTML=files.slice(0,80).map(f=>`<div style="padding-left:${(f.split('/').length-1)*12}px"><span style="color:var(--tx3)">📄 ${f.split('/').pop()}</span></div>`).join('')+(files.length>80?`<div style="color:var(--tx3)">... et ${files.length-80} autres</div>`:'');
+    const samples=await Promise.all(relevant.slice(0,8).map(async f=>{ try{const c=await f.entry.async('text'); return `// ${f.path}\n${c.slice(0,400)}`;}catch(e){return '';} }));
+    let sum='Résumé en cours...';
+    document.getElementById('arch-sum').value=sum;
+    document.getElementById('zr').style.display='block';
+    toast('ZIP analysé: '+files.length+' fichiers','ok');
+    if(S.cfg.key) {
+      try {
+        sum=await llm('architect','Analyse cette codebase et génère un résumé architectural concis (8-12 lignes) en français.',
+          [{role:'user',content:`Fichiers (${files.length}):\n${files.slice(0,60).join('\n')}\n\nÉchantillons:\n${samples.join('\n\n').slice(0,2000)}`}],500);
+        document.getElementById('arch-sum').value=sum;
+      } catch(e){}
+    }
+  } catch(e){toast('Erreur ZIP: '+e.message,'err');}
+}
+function addPaste() {
+  const path=document.getElementById('pp').value.trim();
+  const content=document.getElementById('pc').value.trim();
+  if(!path||!content){toast('Chemin et contenu requis','err');return;}
+  S.cb.pasted=S.cb.pasted.filter(f=>f.path!==path);
+  S.cb.pasted.push({path,content});
+  document.getElementById('pp').value=''; document.getElementById('pc').value='';
+  renderPasted(); toast('Fichier ajouté: '+path,'ok');
+}
+function renderPasted() {
+  document.getElementById('plist').innerHTML=S.cb.pasted.map((f,i)=>
+    `<div style="display:flex;align-items:center;justify-content:space-between;background:var(--bg3);border:1px solid var(--b1);border-radius:4px;padding:5px 8px;margin-bottom:5px">
+      <span style="font-size:11px;font-family:var(--mono);color:var(--tl)">${esc(f.path)}</span>
+      <button onclick="S.cb.pasted.splice(${i},1);renderPasted()" style="background:none;border:none;color:var(--rd);cursor:pointer">✕</button>
+    </div>`).join('');
+}
+function saveCB() {
+  S.cb.sum=document.getElementById('arch-sum')?.value||document.getElementById('ad')?.value||'';
+  S.cb.patterns=document.getElementById('ap')?.value||'';
+  S.cb.stack=document.getElementById('as')?.value||'';
+  save(); closePanel('cbPanel');
+  toast('Codebase sauvegardée ✓','ok');
+  sysMsg('✓ Codebase context mis à jour. Les agents vont l\'utiliser.');
+}
+function clearCB() { S.cb={files:[],sum:'',patterns:'',stack:'',pasted:[]}; save(); toast('Codebase effacée',''); }
+
+// ═══════════════════════════════════════════════════════
+//  SKILLS
+// ═══════════════════════════════════════════════════════
+function renderSkills() {
+  const el=document.getElementById('sk-list'); if(!el) return;
+  el.innerHTML=S.skills.map((s,i)=>`
+    <div class="sk-card">
+      <div class="sk-hd">
+        <span class="sk-name">${esc(s.name)}</span>
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="font-size:9px;color:var(--tx3)">${s.agents.join(',')}</span>
+          <div class="sk-tgl ${s.on?'on':''}" onclick="S.skills[${i}].on=!S.skills[${i}].on;renderSkills();save()"></div>
+        </div>
+      </div>
+      <div class="sk-desc">${esc(s.content.slice(0,100))}${s.content.length>100?'...':''}</div>
+    </div>`).join('');
+}
+function addSkill() {
+  const name=document.getElementById('ns-name').value.trim();
+  const body=document.getElementById('ns-body').value.trim();
+  if(!name||!body){toast('Nom et contenu requis','err');return;}
+  const checked=[...document.querySelectorAll('#ns-agents input:checked')].map(c=>c.value);
+  S.skills.push({id:'c'+Date.now(),name,content:body,agents:checked.includes('all')?['all']:checked,on:true});
+  document.getElementById('ns-name').value=''; document.getElementById('ns-body').value='';
+  renderSkills(); save(); toast('Skill ajouté ✓','ok');
+}
+
+// ═══════════════════════════════════════════════════════
+//  FILE UPLOAD
+// ═══════════════════════════════════════════════════════
+function onFile(e) {
+  const file=e.target.files[0]; if(!file) return;
+  if(file.name.endsWith('.zip')){procZip(file);openPanel('cbPanel');return;}
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    S.cb.pasted.push({path:file.name,content:ev.target.result});
+    sysMsg(`📎 Fichier joint: ${file.name} (${Math.round(file.size/1024)}KB) — ajouté au contexte.`);
+    save();
+  };
+  reader.readAsText(file);
+  e.target.value='';
+}
+
+// ═══════════════════════════════════════════════════════
+//  EXPORT / PERSIST
+// ═══════════════════════════════════════════════════════
+function exportSession() {
+  const data={session:S.sess,codebase:S.cb,exportedAt:new Date().toISOString()};
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+  a.download='agileai-'+S.sess.id+'.json'; a.click();
+}
+
+// Export results.tsv — inspiré de Karpathy autoresearch
+function exportTSV() {
+  const mem = S.project.memory||[];
+  if (!mem.length) { toast('Aucun ticket complété à exporter','err'); return; }
+  const header = 'ticket_id\tscore\tstatus\tfiles\tsummary';
+  const rows = mem.map(m => {
+    const status = m.nogo ? 'no-go' : m.score ? 'done' : 'done';
+    const files = (m.files||[]).join(', ');
+    const summary = (m.summary||'').replace(/\t/g,' ');
+    return `${m.ticketId}\t${m.score||'—'}/10\t${status}\t${files}\t${summary}`;
+  });
+  const tsv = [header, ...rows].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([tsv],{type:'text/tab-separated-values'}));
+  a.download = 'agileai-results.tsv'; a.click();
+  toast('results.tsv exporté ✓','ok');
+}
+
+function save() { try{localStorage.setItem('agileai',JSON.stringify(S));}catch(e){} }
+async function exportCode() {
+  const mem = S.project.memory||[];
+  if (!mem.length) { toast('Aucun ticket complété','err'); return; }
+  // Récupérer tous les tickets de la session courante
+  const ticket = S.sess.ticket;
+  if (!ticket?.data) { toast('Aucun code dans la session courante','err'); return; }
+  const zip = new JSZip();
+  const allCode = [
+    ticket.data.backend||'',
+    ticket.data.frontend||'',
+    ticket.data.qa||''
+  ].join('\n\n');
+  // Extraire les blocs ```java / ```jsx / ```javascript
+  const codeBlocks = [...allCode.matchAll(/```(\w+)\n([\s\S]*?)```/g)];
+  let fileCount = 0;
+  for (const [,lang, code] of codeBlocks) {
+    // Chercher le chemin dans la première ligne du bloc
+    const firstLine = code.split('\n')[0];
+    const pathMatch = firstLine.match(/\/\/\s*(src\/.+\.(java|jsx?|ts))/);
+    if (pathMatch) {
+      zip.file(pathMatch[1], code);
+      fileCount++;
+    } else {
+      // Pas de chemin → mettre dans un dossier générique
+      zip.file(`generated/snippet-${fileCount+1}.${lang==='java'?'java':'jsx'}`, code);
+      fileCount++;
+    }
+  }
+  if (!fileCount) { toast('Aucun bloc de code avec chemin de fichier trouvé','err'); return; }
+  const blob = await zip.generateAsync({type:'blob'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `agileai-code-${ticket.id}.zip`;
+  a.click();
+  toast(`${fileCount} fichier(s) exporté(s) ✓`, 'ok');
+}
+
+// ═══════════════════════════════════════════════════════
+//  UTILS
+// ═══════════════════════════════════════════════════════
+function onKey(e) { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();} }
+function resize(el) { el.style.height='auto'; el.style.height=Math.min(el.scrollHeight,150)+'px'; }
+function hint(t) { const el=document.getElementById('inp'); el.value=t; el.focus(); el.setSelectionRange(t.length,t.length); resize(el); }
+function focusInp(p) { const el=document.getElementById('inp'); el.value=p||''; el.focus(); resize(el); }
+function clearChat() { newSession(false); }
+
+let toastT;
+function toast(msg,type) {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.className='toast show'+(type?' '+type:'');
+  clearTimeout(toastT); toastT=setTimeout(()=>t.className='toast',3000);
+}
+function esc(t) { return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function md(text) {
+  return text
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/```[\w]*\n?([\s\S]*?)```/g,'<pre>$1</pre>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g,'<em>$1</em>')
+    .replace(/^### (.+)$/gm,'<h3>$1</h3>')
+    .replace(/^## (.+)$/gm,'<h2>$1</h2>')
+    .replace(/^# (.+)$/gm,'<h1>$1</h1>')
+    .replace(/^- (.+)$/gm,'<li>$1</li>')
+    .replace(/(<li>[\s\S]*?<\/li>)/g,'<ul>$1</ul>')
+    .replace(/\n\n/g,'<br><br>').replace(/\n/g,'<br>');
+}
+
+init();
+</script>
+</body>
+</html>
